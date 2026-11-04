@@ -39,7 +39,8 @@
     "typedoc": "pnpm -r typedoc",
     "agent": "pnpm --filter @yamlresume/resume-agent",
     "agent-api": "pnpm --filter @yamlresume/resume-agent-api",
-    "agent-web": "pnpm --filter @yamlresume/agent-web"
+    "agent-web": "pnpm --filter @yamlresume/agent-web",
+    "minitool": "pnpm --filter @yamlresume/xhs-minitool"
   },
   "lint-staged": {
     "packages/*/src/**/*.ts": "pnpm check"

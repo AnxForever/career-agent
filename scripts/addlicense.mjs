@@ -25,6 +25,7 @@ const args = [
   'packages/resume-agent/src',
   'packages/resume-agent-api/src',
   'packages/web/src',
+  'packages/xhs-minitool/src',
 ]
 
 // Check for -c flag

@@ -1,0 +1,19 @@
+{
+  "name": "@yamlresume/xhs-minitool",
+  "version": "0.12.2",
+  "private": true,
+  "description": "Xiaohongshu mini tool: 30-second resume checkup and scoring",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "tsup && node scripts/package.mjs && node scripts/serve.mjs",
+    "build": "tsup && node scripts/package.mjs --zip",
+    "build:zip": "tsup && node scripts/package.mjs --zip",
+    "build:dist": "tsup && node scripts/package.mjs",
+    "build:watch": "tsup --watch",
+    "build:clean": "node scripts/clean.mjs",
+    "test": "vitest --run",
+    "test:cov": "vitest --coverage --run",
+    "test:watch": "vitest"
+  }
+}
