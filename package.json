@@ -38,6 +38,7 @@
     "web": "pnpm --filter @yamlresume/web",
     "typedoc": "pnpm -r typedoc",
     "agent": "pnpm --filter @yamlresume/resume-agent",
+    "mini-agent": "pnpm --filter @yamlresume/mini-agent",
     "agent-api": "pnpm --filter @yamlresume/resume-agent-api",
     "agent-web": "pnpm --filter @yamlresume/agent-web",
     "minitool": "pnpm --filter @yamlresume/xhs-minitool"

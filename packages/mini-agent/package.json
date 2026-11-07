@@ -1,0 +1,43 @@
+{
+  "name": "@yamlresume/mini-agent",
+  "version": "0.12.2",
+  "private": true,
+  "description": "Minimal agent loop for learning: entry, loop, model adapter, toolbox, transcript, system prompt",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "mini-agent": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "build:watch": "tsup --watch",
+    "build:clean": "rm -rf dist",
+    "dev": "tsx src/cli.ts",
+    "test": "vitest --run",
+    "test:cov": "vitest --coverage --run",
+    "test:watch": "vitest",
+    "eval:rag": "tsx scripts/eval-rag.ts"
+  },
+  "dependencies": {
+    "tslib": "^2.8.1",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@types/node": "^24.4.0"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}
