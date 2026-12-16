@@ -28,8 +28,11 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build core package
-        run: pnpm core build:prod
+      - name: Build workspace packages needed for typecheck
+        run: |
+          pnpm core build:prod
+          pnpm --filter @yamlresume/reactive-resume-renderer build
+          pnpm --filter @yamlresume/resume-agent build
 
       - name: Dependency policy
         run: pnpm check:agent-ui
