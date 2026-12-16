@@ -330,6 +330,40 @@ export async function backupLocalRunDatabase(
   }
 }
 
+/**
+ * Rejects a restore while another connection can still use the target.
+ *
+ * File-lock checks behave differently across platforms: Windows refuses to
+ * unlink an open `-wal`/`-shm`, while POSIX usually succeeds. Acquiring an
+ * exclusive SQLite lock through a second connection asks SQLite itself, which
+ * behaves the same on both platforms. A successful probe changes nothing;
+ * stale sidecars left by a crashed process do not block it.
+ */
+function assertTargetDatabaseNotOpen(path: string): void {
+  let database: DatabaseSync | undefined
+  try {
+    database = new DatabaseSync(path, {
+      enableDoubleQuotedStringLiterals: false,
+      allowExtension: false,
+    })
+    database.exec('PRAGMA locking_mode = EXCLUSIVE')
+    database.exec('BEGIN EXCLUSIVE')
+    database.exec('ROLLBACK')
+  } catch (error) {
+    const message = error instanceof Error ? error.message : ''
+    if (/locked|busy/iu.test(message)) {
+      throw new LocalDataError('database_in_use')
+    }
+    // Malformed targets are handled by the regular backup/restore validation.
+  } finally {
+    try {
+      database?.close()
+    } catch {
+      // Never expose SQLite details while releasing the probe connection.
+    }
+  }
+}
+
 export async function restoreLocalRunDatabase(
   options: RestoreLocalRunDatabaseOptions
 ): Promise<RestoredLocalRunDatabase> {
@@ -350,6 +384,7 @@ export async function restoreLocalRunDatabase(
   }
   const targetExists = await pathExists(targetPath)
   if (targetExists) {
+    assertTargetDatabaseNotOpen(targetPath)
     // A stale sidecar from a crashed run must not block a restore; a live one
     // cannot be removed on Windows and that failure is the "in use" signal.
     try {
