@@ -28,6 +28,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Build core package
+        run: pnpm core build:prod
+
       - name: Dependency policy
         run: pnpm check:agent-ui
 
