@@ -547,11 +547,9 @@ export function transformLocation(resume: Resume): Resume {
  */
 export function transformSkills(resume: Resume): Resume {
   resume.content.skills.forEach((item) => {
-    const level = getOptionTranslation(
-      resume.locale?.language,
-      'skills',
-      item.level
-    )
+    const level = item.level
+      ? getOptionTranslation(resume.locale?.language, 'skills', item.level)
+      : ''
 
     item.computed = {
       ...item.computed,

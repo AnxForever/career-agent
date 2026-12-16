@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{{basics.name}} · 简历</title>
+    <!-- STYLE -->
+  </head>
+  <body>
+    <main class="page">
+      <header class="header">
+        <h1 class="name">{{basics.name}}</h1>
+        {{#section basics.headline}}
+        <p class="headline">{{basics.headline}}</p>
+        {{/section}}
+        <ul class="contact">
+          {{#section basics.phone}}<li>{{basics.phone}}</li>{{/section}}
+          {{#section basics.email}}<li><a href="mailto:{{basics.email}}">{{basics.email}}</a></li>{{/section}}
+          {{#section basics.location}}<li>{{basics.location}}</li>{{/section}}
+          {{#section basics.websiteUrl}}<li><a href="{{basics.websiteUrl}}">{{basics.url}}</a></li>{{/section}}
+          {{#section basics.githubUrl}}<li><a href="{{basics.githubUrl}}">{{basics.github}}</a></li>{{/section}}
+        </ul>
+      </header>
+
+      {{#section basics.summary}}
+      <section class="section">
+        <h2 class="section-title">个人简介</h2>
+        <p class="summary">{{basics.summary}}</p>
+      </section>
+      {{/section}}
+
+      {{#section education}}
+      <section class="section">
+        <h2 class="section-title">教育背景</h2>
+        {{#each education}}
+        <article class="entry">
+          <div class="entry-head">
+            <div class="entry-left">
+              <h3 class="entry-title">{{institution}}</h3>
+              <p class="entry-sub">{{degree}}{{#section area}} · {{area}}{{/section}}</p>
+            </div>
+            <div class="entry-date">{{start}} – {{end}}</div>
+          </div>
+          {{#section score}}
+          <p class="entry-note">GPA：{{score}}</p>
+          {{/section}}
+          {{#section highlights}}
+          <ul class="bullets">
+            {{#each highlights}}<li>{{.}}</li>{{/each}}
+          </ul>
+          {{/section}}
+        </article>
+        {{/each}}
+      </section>
+      {{/section}}
+
+      {{#section work}}
+      <section class="section">
+        <h2 class="section-title">工作经历</h2>
+        {{#each work}}
+        <article class="entry">
+          <div class="entry-head">
+            <div class="entry-left">
+              <h3 class="entry-title">{{name}}</h3>
+              <p class="entry-sub">{{position}}{{#section location}} · {{location}}{{/section}}</p>
+            </div>
+            <div class="entry-date">{{start}} – {{end}}</div>
+          </div>
+          {{#section highlights}}
+          <ul class="bullets">
+            {{#each highlights}}<li>{{.}}</li>{{/each}}
+          </ul>
+          {{/section}}
+        </article>
+        {{/each}}
+      </section>
+      {{/section}}
+
+      {{#section projects}}
+      <section class="section">
+        <h2 class="section-title">项目经历</h2>
+        {{#each projects}}
+        <article class="entry">
+          <div class="entry-head">
+            <div class="entry-left">
+              <h3 class="entry-title">{{name}}{{#section role}} <span class="role">{{role}}</span>{{/section}}</h3>
+              {{#section url}}<p class="entry-link"><a href="{{url}}">{{url}}</a></p>{{/section}}
+            </div>
+            <div class="entry-date">{{start}} – {{end}}</div>
+          </div>
+          {{#section keywords}}
+          <p class="tags">{{#each keywords}}<span>{{.}}</span>{{/each}}</p>
+          {{/section}}
+          {{#section highlights}}
+          <ul class="bullets">
+            {{#each highlights}}<li>{{.}}</li>{{/each}}
+          </ul>
+          {{/section}}
+        </article>
+        {{/each}}
+      </section>
+      {{/section}}
+
+      {{#section skills}}
+      <section class="section">
+        <h2 class="section-title">专业技能</h2>
+        {{#each skills}}
+        <div class="skill-line">
+          <span class="skill-cat">{{category}}</span>
+          <span class="skill-list">{{#each keywords}}<span class="tag">{{.}}</span>{{/each}}</span>
+        </div>
+        {{/each}}
+      </section>
+      {{/section}}
+
+      {{#section awards}}
+      <section class="section">
+        <h2 class="section-title">荣誉奖项</h2>
+        {{#each awards}}
+        <div class="line-item">
+          <span>{{title}}{{#section awarder}} · {{awarder}}{{/section}}</span>
+          <span class="entry-date">{{date}}</span>
+        </div>
+        {{/each}}
+      </section>
+      {{/section}}
+
+      {{#section certificates}}
+      <section class="section">
+        <h2 class="section-title">证书</h2>
+        {{#each certificates}}
+        <div class="line-item">
+          <span>{{name}}{{#section issuer}} · {{issuer}}{{/section}}</span>
+          <span class="entry-date">{{date}}</span>
+        </div>
+        {{/each}}
+      </section>
+      {{/section}}
+
+      {{#section languages}}
+      <section class="section">
+        <h2 class="section-title">语言</h2>
+        {{#each languages}}
+        <div class="line-item">
+          <span>{{language}}</span>
+          <span class="entry-date">{{level}}</span>
+        </div>
+        {{/each}}
+      </section>
+      {{/section}}
+    </main>
+  </body>
+</html>

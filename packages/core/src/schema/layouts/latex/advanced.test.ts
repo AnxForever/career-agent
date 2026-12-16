@@ -28,8 +28,45 @@ import { LATEX_FONTSPEC_NUMBERS_OPTIONS } from '@/models'
 import { optionSchemaMessage } from '../../primitives'
 import { expectSchemaMetadata, validateZodErrors } from '../../zod'
 import { LatexAdvancedSchema } from './advanced'
+import { LatexLayoutSchema } from './index'
 
 describe('LatexAdvancedSchema', () => {
+  it('preserves an explicitly selected professional presentation through layout validation', () => {
+    const layout = {
+      engine: 'latex',
+      template: 'moderncv-banking',
+      advanced: {
+        presentation: 'professional',
+        showIcons: false,
+        showSkillLevels: false,
+        headerAlignment: 'left',
+      },
+    }
+
+    expect(LatexLayoutSchema.parse(layout)).toStrictEqual(layout)
+  })
+
+  it('does not opt native layouts into professional presentation by default', () => {
+    expect(LatexAdvancedSchema.parse({})).not.toHaveProperty('advanced')
+    expect(
+      LatexAdvancedSchema.parse({ advanced: {} }).advanced
+    ).not.toHaveProperty('presentation')
+  })
+
+  it('rejects unknown presentation profiles instead of silently using a different style', () => {
+    const result = LatexAdvancedSchema.safeParse({
+      advanced: { presentation: 'unknown-profile' },
+    })
+
+    expect(result.success).toBe(false)
+    if (!result.success) {
+      expect(result.error.issues[0]?.path).toStrictEqual([
+        'advanced',
+        'presentation',
+      ])
+    }
+  })
+
   it('should have correct metadata', () => {
     expectSchemaMetadata(LatexAdvancedSchema.shape.advanced)
   })

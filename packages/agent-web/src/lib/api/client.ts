@@ -24,11 +24,37 @@
 
 import type {
   InteractionAnswer,
+  JobAssistantConfirmationRequest,
+  JobAssistantMessageRequest,
+  JobAssistantResponse,
+  JobAssistantTurnRequest,
+  JobFields,
+  JobRecord,
+  ParagraphRewriteRequest,
+  ParagraphRewriteSuggestion,
   ProfilePayload,
   ProfileResponse,
   ProfileSummary,
   ResumeAgentRun,
+  ResumeVersion,
+  ResumeVersionSummary,
+  StartJobRunRequest,
+  StartJobRunResponse,
+  StudentResumeDocument,
+  StudentResumeInterviewRequest,
+  StudentResumeInterviewResponse,
+  StudentResumeMaterialRequest,
+  StudentResumePdf,
+  StudentResumeSaveRequest,
+  StudentResumeTaskView,
+  StudentResumeTemplate,
 } from '@/lib/api/types'
+import { isStudentResumeTemplate } from '@/lib/student-templates'
+import {
+  parseStudentPdfInspection,
+  readStudentPdfBytes,
+  verifyStudentPdfBytes,
+} from './pdf-inspection'
 
 /**
  * Where the API lives when nothing else says otherwise.
@@ -65,6 +91,9 @@ export function configuredBaseUrl(): string {
  * still terminating a hung connection in reasonable time.
  */
 export const DEFAULT_TIMEOUT_MS = 30_000
+
+/** A paragraph rewrite can make one structured-output repair call. */
+export const PARAGRAPH_REWRITE_TIMEOUT_MS = 70_000
 
 /**
  * Uploads carry candidate files (up to 30 MiB total) and are read and parsed
@@ -155,6 +184,12 @@ export interface MultipartRunPayload {
   candidateFiles: Array<{ file: File }>
 }
 
+/** A binary attached to one `file` interaction answer. */
+export interface AnswerUploadFile {
+  fileId: string
+  file: File
+}
+
 export interface AgentCapabilities {
   apiVersion: string
   endpoints: Record<string, string>
@@ -186,6 +221,7 @@ export interface AgentCapabilities {
    */
   runtime?: {
     providerConfigured: boolean
+    providerMode?: 'offline' | 'model' | 'unconfigured'
     runStore: 'memory' | 'sqlite'
     authentication: 'enabled' | 'disabled'
     /** Social sign-in providers this server has credentials for. */
@@ -361,13 +397,19 @@ export class AgentApiClient {
    */
   async answerRun(
     runId: string,
-    answer: InteractionAnswer
+    answer: InteractionAnswer,
+    files: AnswerUploadFile[] = []
   ): Promise<ApiResult<ResumeAgentRun>> {
-    return this.send<ResumeAgentRun>(
-      'POST',
-      `/v1/runs/${encodeURIComponent(runId)}/answers`,
-      answer
-    )
+    const path = `/v1/runs/${encodeURIComponent(runId)}/answers`
+    if (files.length > 0) {
+      const form = new FormData()
+      form.append('answer', JSON.stringify(answer))
+      for (const { fileId, file } of files) {
+        form.append(`file:${fileId}`, file, file.name)
+      }
+      return this.sendMultipart(path, form)
+    }
+    return this.send<ResumeAgentRun>('POST', path, answer)
   }
 
   private async sendMultipart<T>(
@@ -407,6 +449,58 @@ export class AgentApiClient {
     return { kind: 'error', error: result.error }
   }
 
+  /** Delete a terminal run and its versions/artifacts; 204 has no response body. */
+  async deleteRun(runId: string): Promise<ApiResult<null>> {
+    return this.send<null>('DELETE', `/v1/runs/${encodeURIComponent(runId)}`)
+  }
+
+  async suggestRewrite(
+    runId: string,
+    input: ParagraphRewriteRequest
+  ): Promise<ApiResult<ParagraphRewriteSuggestion>> {
+    return this.send(
+      'POST',
+      `/v1/runs/${encodeURIComponent(runId)}/rewrite-suggestion`,
+      input,
+      PARAGRAPH_REWRITE_TIMEOUT_MS
+    )
+  }
+
+  async listVersions(
+    runId: string
+  ): Promise<ApiResult<ResumeVersionSummary[]>> {
+    return this.send('GET', `/v1/runs/${encodeURIComponent(runId)}/versions`)
+  }
+
+  async getVersion(
+    runId: string,
+    versionId: string
+  ): Promise<ApiResult<ResumeVersion>> {
+    return this.send(
+      'GET',
+      `/v1/runs/${encodeURIComponent(runId)}/versions/${encodeURIComponent(versionId)}`
+    )
+  }
+
+  async saveVersion(
+    runId: string,
+    payload: {
+      yaml: string
+      baseVersionId: string
+      idempotencyKey: string
+      confirmed: true
+      title?: string
+      style?: string
+    }
+  ): Promise<ApiResult<ResumeVersion>> {
+    return this.send(
+      'POST',
+      `/v1/runs/${encodeURIComponent(runId)}/versions`,
+      payload,
+      UPLOAD_TIMEOUT_MS
+    )
+  }
+
   /**
    * Read the signed-in user's career profile.
    *
@@ -436,18 +530,292 @@ export class AgentApiClient {
     return this.send<null>('DELETE', '/v1/profile')
   }
 
+  async getCurrentStudentResume(): Promise<
+    ApiResult<StudentResumeDocument | null>
+  > {
+    return this.send('GET', '/v1/resumes/current')
+  }
+
+  async getStudentResumeTask(
+    options: { signal?: AbortSignal } = {}
+  ): Promise<ApiResult<StudentResumeTaskView | null>> {
+    return this.perform<StudentResumeTaskView | null>(
+      `${this.baseUrl}/v1/resumes/task`,
+      { method: 'GET', ...(options.signal ? { signal: options.signal } : {}) }
+    )
+  }
+
+  async getJobs(): Promise<ApiResult<{ jobs: JobRecord[] }>> {
+    return this.send('GET', '/v1/jobs')
+  }
+
+  async createJob(payload: {
+    id: string
+    job: JobFields
+  }): Promise<ApiResult<{ job: JobRecord }>> {
+    return this.send('POST', '/v1/jobs', payload)
+  }
+
+  async getJob(jobId: string): Promise<ApiResult<{ job: JobRecord }>> {
+    return this.send('GET', `/v1/jobs/${encodeURIComponent(jobId)}`)
+  }
+
+  async updateJob(
+    jobId: string,
+    payload: { expectedRevision: number; job: JobFields }
+  ): Promise<ApiResult<{ job: JobRecord }>> {
+    return this.send('PUT', `/v1/jobs/${encodeURIComponent(jobId)}`, payload)
+  }
+
+  async deleteJob(
+    jobId: string,
+    expectedRevision: number
+  ): Promise<ApiResult<null>> {
+    return this.send('DELETE', `/v1/jobs/${encodeURIComponent(jobId)}`, {
+      expectedRevision,
+    })
+  }
+
+  async startJobRun(
+    jobId: string,
+    payload: StartJobRunRequest
+  ): Promise<ApiResult<StartJobRunResponse>> {
+    return this.send(
+      'POST',
+      `/v1/jobs/${encodeURIComponent(jobId)}/runs`,
+      payload
+    )
+  }
+
+  async retryJobRun(
+    jobId: string,
+    runId: string
+  ): Promise<ApiResult<StartJobRunResponse>> {
+    return this.send(
+      'POST',
+      `/v1/jobs/${encodeURIComponent(jobId)}/runs/${encodeURIComponent(runId)}/retry`
+    )
+  }
+
+  async getJobAssistant(
+    jobId: string
+  ): Promise<ApiResult<JobAssistantResponse>> {
+    return this.send('GET', `/v1/jobs/${encodeURIComponent(jobId)}/assistant`)
+  }
+
+  async sendJobAssistantMessage(
+    jobId: string,
+    payload: JobAssistantMessageRequest
+  ): Promise<ApiResult<JobAssistantResponse>> {
+    return this.send(
+      'POST',
+      `/v1/jobs/${encodeURIComponent(jobId)}/assistant/messages`,
+      payload
+    )
+  }
+
+  async retryJobAssistantTurn(
+    jobId: string,
+    turnId: string,
+    payload: JobAssistantTurnRequest
+  ): Promise<ApiResult<JobAssistantResponse>> {
+    return this.send(
+      'POST',
+      `/v1/jobs/${encodeURIComponent(jobId)}/assistant/turns/${encodeURIComponent(turnId)}/retry`,
+      payload
+    )
+  }
+
+  async cancelJobAssistantTurn(
+    jobId: string,
+    turnId: string,
+    payload: JobAssistantTurnRequest
+  ): Promise<ApiResult<JobAssistantResponse>> {
+    return this.send(
+      'POST',
+      `/v1/jobs/${encodeURIComponent(jobId)}/assistant/turns/${encodeURIComponent(turnId)}/cancel`,
+      payload
+    )
+  }
+
+  async confirmJobAssistantTurn(
+    jobId: string,
+    turnId: string,
+    payload: JobAssistantConfirmationRequest
+  ): Promise<ApiResult<JobAssistantResponse>> {
+    return this.send(
+      'POST',
+      `/v1/jobs/${encodeURIComponent(jobId)}/assistant/turns/${encodeURIComponent(turnId)}/confirm`,
+      payload
+    )
+  }
+
+  async deleteJobAssistant(
+    jobId: string,
+    payload: {
+      expectedSessionId: string
+      expectedRevision: number
+      confirmed: true
+    }
+  ): Promise<ApiResult<null>> {
+    return this.send(
+      'DELETE',
+      `/v1/jobs/${encodeURIComponent(jobId)}/assistant`,
+      payload
+    )
+  }
+
+  async saveCurrentStudentResume(
+    payload: StudentResumeSaveRequest,
+    options: { signal?: AbortSignal } = {}
+  ): Promise<ApiResult<StudentResumeDocument>> {
+    return this.send(
+      'PUT',
+      '/v1/resumes/current',
+      payload,
+      DEFAULT_TIMEOUT_MS,
+      options.signal
+    )
+  }
+
+  async deleteCurrentStudentResume(): Promise<ApiResult<null>> {
+    return this.send('DELETE', '/v1/resumes/current')
+  }
+
+  async interviewStudentResume(
+    payload: StudentResumeInterviewRequest,
+    options: { signal?: AbortSignal } = {}
+  ): Promise<ApiResult<StudentResumeInterviewResponse>> {
+    return this.send(
+      'POST',
+      '/v1/resumes/interview',
+      payload,
+      70_000,
+      options.signal
+    )
+  }
+
+  async renderCurrentStudentResumePdf(payload: {
+    expectedRevision: number
+  }): Promise<ApiResult<StudentResumePdf>> {
+    let bodyReadInterrupted = false
+    const result = await this.perform<StudentResumePdf>(
+      `${this.baseUrl}/v1/resumes/current/pdf`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      90_000,
+      async (response) => {
+        const revision = Number(response.headers.get('X-Resume-Revision'))
+        const template = response.headers.get('X-Resume-Template')
+        const sha256 = response.headers.get('X-Resume-Sha256') ?? ''
+        if (
+          !response.headers.get('Content-Type')?.includes('application/pdf') ||
+          revision !== payload.expectedRevision ||
+          !Number.isSafeInteger(revision) ||
+          revision < 1 ||
+          !isStudentResumeTemplate(template) ||
+          !/^[a-f0-9]{64}$/u.test(sha256)
+        )
+          throw new Error('Invalid PDF metadata')
+        const read = await readStudentPdfBytes(response)
+        if (read.kind !== 'ok') {
+          bodyReadInterrupted = read.kind === 'network_error'
+          throw new Error('Incomplete or oversized PDF response')
+        }
+        const bytes = read.bytes
+        if (new TextDecoder().decode(bytes.slice(0, 5)) !== '%PDF-') {
+          throw new Error('Invalid PDF signature')
+        }
+        const integrity = await verifyStudentPdfBytes(bytes, sha256)
+        if (integrity === 'mismatch') throw new Error('PDF byte hash mismatch')
+        const inspection =
+          integrity === 'verified'
+            ? parseStudentPdfInspection(
+                response.headers.get('X-Resume-Inspection'),
+                {
+                  revision,
+                  template: template as StudentResumeTemplate,
+                  sha256,
+                }
+              )
+            : undefined
+        const encodedName = response.headers.get('X-Resume-Filename')
+        const filename = encodedName
+          ? decodeURIComponent(encodedName)
+          : '简历.pdf'
+        return {
+          blob: new Blob([bytes], { type: 'application/pdf' }),
+          revision,
+          template: template as StudentResumeTemplate,
+          sha256,
+          filename: filename.replace(/[\\/\r\n]/gu, '-'),
+          integrity,
+          ...(inspection ? { inspection } : {}),
+        }
+      }
+    )
+    if (
+      bodyReadInterrupted &&
+      result.kind === 'error' &&
+      result.error.code === 'invalid_response'
+    ) {
+      return {
+        ...result,
+        error: {
+          ...result.error,
+          code: 'network_error',
+          message: '连接中断，未能收到完整 PDF。请保留当前修改并重试。',
+        },
+      }
+    }
+    return result
+  }
+
+  /** Uploads stay pending until a user explicitly sends them from the composer. */
+  async importStudentResumeMaterials(
+    payload: StudentResumeMaterialRequest,
+    files: File[],
+    options: { signal?: AbortSignal } = {}
+  ): Promise<ApiResult<StudentResumeInterviewResponse>> {
+    const form = new FormData()
+    form.append('requestId', payload.requestId)
+    form.append('draftRevision', String(payload.draftRevision))
+    form.append('message', payload.message)
+    form.append('recentHistory', JSON.stringify(payload.recentHistory))
+    for (const file of files) form.append('files', file, file.name)
+    return this.perform<StudentResumeInterviewResponse>(
+      `${this.baseUrl}/v1/resumes/materials`,
+      {
+        method: 'POST',
+        body: form,
+        ...(options.signal ? { signal: options.signal } : {}),
+      },
+      UPLOAD_TIMEOUT_MS
+    )
+  }
+
   private async send<T>(
     method: 'GET' | 'POST' | 'PUT' | 'DELETE',
     path: string,
-    body?: unknown
+    body?: unknown,
+    timeoutMs: number = DEFAULT_TIMEOUT_MS,
+    signal?: AbortSignal
   ): Promise<ApiResult<T>> {
-    return this.perform<T>(`${this.baseUrl}${path}`, {
-      method,
-      headers: {
-        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+    return this.perform<T>(
+      `${this.baseUrl}${path}`,
+      {
+        method,
+        ...(signal ? { signal } : {}),
+        headers: {
+          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    })
+      timeoutMs
+    )
   }
 
   /**
@@ -463,12 +831,22 @@ export class AgentApiClient {
   private async perform<T>(
     url: string,
     init: RequestInit,
-    timeoutMs: number = DEFAULT_TIMEOUT_MS
+    timeoutMs: number = DEFAULT_TIMEOUT_MS,
+    decodeSuccess?: (response: Response) => Promise<T>
   ): Promise<ApiResult<T>> {
     const requestId = this.requestIdFactory()
     const controller = new AbortController()
+    const cancelFromCaller = () => controller.abort()
+    if (init.signal?.aborted) controller.abort()
+    else
+      init.signal?.addEventListener('abort', cancelFromCaller, { once: true })
     const timer = setTimeout(() => controller.abort(), timeoutMs)
-    const timedOut = () => controller.signal.aborted
+    const cancelled = () => Boolean(init.signal?.aborted)
+    const timedOut = () => controller.signal.aborted && !cancelled()
+    const cleanup = () => {
+      clearTimeout(timer)
+      init.signal?.removeEventListener('abort', cancelFromCaller)
+    }
 
     let response: Response
     try {
@@ -485,7 +863,13 @@ export class AgentApiClient {
         },
       })
     } catch (error) {
-      clearTimeout(timer)
+      cleanup()
+      if (cancelled()) {
+        return {
+          kind: 'error',
+          error: { code: 'cancelled', message: '已停止本轮请求。', requestId },
+        }
+      }
       if (timedOut()) {
         return {
           kind: 'error',
@@ -505,8 +889,36 @@ export class AgentApiClient {
         },
       }
     }
-    clearTimeout(timer)
 
+    if (response.ok && decodeSuccess) {
+      try {
+        return {
+          kind: 'ok',
+          data: await decodeSuccess(response),
+          requestId: response.headers.get('X-Request-Id') ?? requestId,
+        }
+      } catch {
+        return {
+          kind: 'error',
+          error: {
+            code: cancelled()
+              ? 'cancelled'
+              : timedOut()
+                ? 'timeout'
+                : 'invalid_response',
+            message: cancelled()
+              ? '已停止本轮请求。'
+              : timedOut()
+                ? 'PDF 下载超时，请重试。'
+                : '未收到当前简历的完整 PDF，请重新生成预览。',
+            status: response.status,
+            requestId,
+          },
+        }
+      } finally {
+        cleanup()
+      }
+    }
     const headerRequestId = response.headers?.get?.('X-Request-Id') ?? undefined
     const fallbackRequestId = headerRequestId ?? requestId
 
@@ -515,7 +927,27 @@ export class AgentApiClient {
     // /v1/profile`), and `response.json()` rejects on those — which turned
     // every successful logout into an `invalid_response` error that no caller
     // could tell apart from a real transport failure.
-    const body = await response.text()
+    let body: string
+    try {
+      body = await response.text()
+    } catch {
+      return {
+        kind: 'error',
+        error: {
+          code: cancelled()
+            ? 'cancelled'
+            : timedOut()
+              ? 'timeout'
+              : 'network_error',
+          message: cancelled()
+            ? '已停止本轮请求。'
+            : '连接中断或超时，未能确认请求结果。请保留当前修改并重试。',
+          requestId: fallbackRequestId,
+        },
+      }
+    } finally {
+      cleanup()
+    }
     if (body.trim().length === 0) {
       if (!response.ok) {
         return {

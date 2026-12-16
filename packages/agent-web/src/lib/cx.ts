@@ -22,7 +22,5 @@
  * IN THE SOFTWARE.
  */
 
-/** Tiny classnames joiner; avoids a dependency for a one-line helper. */
-export function cx(...parts: Array<string | false | null | undefined>): string {
-  return parts.filter(Boolean).join(' ')
-}
+/** Existing call sites share the same class merging policy as Nova. */
+export { cn as cx } from '@/lib/utils'

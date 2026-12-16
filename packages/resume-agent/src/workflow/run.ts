@@ -37,7 +37,12 @@ import type {
   TailorResumeResult,
 } from '@/contracts'
 import { ArtifactInputError } from '@/input/errors'
+import { isReusableAnswerId } from '@/input/question-ids'
 import { LlmConfigurationError, LlmRequestError } from '@/llm/openai-compatible'
+import {
+  CandidateValidationError,
+  DraftValidationError,
+} from '@/validation/resume'
 import type { ResumeTailoringAgent } from '@/workflow/agent'
 import {
   applyInteractionAnswer,
@@ -45,6 +50,7 @@ import {
   InteractionValidationError,
   validateInteractionAnswer,
 } from '@/workflow/interaction'
+import { ResumeVersionService } from '@/workflow/versions'
 
 export type RunAnswerErrorCode =
   | 'run_not_found'
@@ -55,9 +61,26 @@ export type RunAnswerErrorCode =
   | 'answer_conflict'
   | 'run_checkpoint_missing'
 
+export type RunStartConflictReason =
+  | 'invalid_id'
+  | 'request_mismatch'
+  | 'id_reserved'
+
 function publicRunFailure(error: unknown): AgentRunFailure | undefined {
   if (error instanceof ArtifactInputError) {
     return { code: error.code, message: error.message }
+  }
+  if (error instanceof CandidateValidationError) {
+    return {
+      code: 'candidate_input_invalid',
+      message: '候选人材料不符合简历必填结构，请检查必填字段后重试。',
+    }
+  }
+  if (error instanceof DraftValidationError) {
+    return {
+      code: 'draft_validation_failed',
+      message: '生成草稿未通过结构或事实校验，请核对材料后重试。',
+    }
   }
   if (error instanceof LlmConfigurationError) {
     return {
@@ -78,7 +101,19 @@ export class RunAnswerError extends Error {
   }
 }
 
+/** A pre-reserved Run ID is already bound to a different request. */
+export class RunStartConflictError extends Error {
+  readonly code = 'run_start_conflict'
+
+  constructor(readonly reason: RunStartConflictReason) {
+    super('Run start could not safely reuse the requested ID')
+    this.name = 'RunStartConflictError'
+  }
+}
+
 export interface StoredResumeAgentRun {
+  /** User-reviewed versions; the original model result remains immutable. */
+  versions?: import('./versions').StoredResumeVersion[]
   /** Internal store version; it is never copied into the public snapshot. */
   revision: number
   snapshot: ResumeAgentRun
@@ -92,6 +127,8 @@ interface InteractionAnswerReceipt {
   interactionId: string
   idempotencyKey: string
   valueFingerprint: string
+  /** Digest of referenced file IDs, names, MIME types, and uploaded bytes. */
+  fileFingerprint?: string
   answeredAt: string
 }
 
@@ -142,7 +179,11 @@ export interface RunStore {
    * supplied revision. A successful write stores revision + 1.
    */
   compareAndSet(run: StoredResumeAgentRun): Promise<boolean>
+  /** Delete only a stable terminal record and permanently reserve its ID. */
+  deleteTerminalRun(id: string): Promise<DeleteTerminalRunResult>
 }
+
+export type DeleteTerminalRunResult = 'deleted' | 'not_found' | 'not_deletable'
 
 export interface DurableRunStore extends RunStore {
   createWithTask(run: StoredResumeAgentRun, task: RunTask): Promise<boolean>
@@ -182,6 +223,7 @@ export interface DurableRunStore extends RunStore {
 
 export class InMemoryRunStore implements RunStore {
   private readonly runs = new Map<string, StoredResumeAgentRun>()
+  private readonly deletedRunIds = new Set<string>()
 
   async get(id: string): Promise<StoredResumeAgentRun | undefined> {
     const run = this.runs.get(id)
@@ -189,9 +231,29 @@ export class InMemoryRunStore implements RunStore {
   }
 
   async create(run: StoredResumeAgentRun): Promise<boolean> {
-    if (run.revision !== 0 || this.runs.has(run.snapshot.id)) return false
+    if (
+      run.revision !== 0 ||
+      this.runs.has(run.snapshot.id) ||
+      this.deletedRunIds.has(run.snapshot.id)
+    ) {
+      return false
+    }
     this.runs.set(run.snapshot.id, structuredClone(run))
     return true
+  }
+
+  async deleteTerminalRun(id: string): Promise<DeleteTerminalRunResult> {
+    const run = this.runs.get(id)
+    if (!run) return 'not_found'
+    if (
+      run.snapshot.status !== 'completed' &&
+      run.snapshot.status !== 'failed'
+    ) {
+      return 'not_deletable'
+    }
+    this.runs.delete(id)
+    this.deletedRunIds.add(id)
+    return 'deleted'
   }
 
   async compareAndSet(run: StoredResumeAgentRun): Promise<boolean> {
@@ -441,6 +503,109 @@ function answerFingerprint(answer: InteractionAnswer): string {
     .digest('hex')
 }
 
+function fileReferencesFromValue(
+  value: unknown
+): InteractionFileReference[] | undefined {
+  if (!Array.isArray(value) || value.length === 0) return undefined
+  const references: InteractionFileReference[] = []
+  for (const item of value) {
+    if (typeof item !== 'object' || item === null) return undefined
+    const fileId = 'fileId' in item ? item.fileId : undefined
+    const mediaType = 'mediaType' in item ? item.mediaType : undefined
+    if (typeof fileId !== 'string' || typeof mediaType !== 'string') {
+      return undefined
+    }
+    references.push({
+      fileId,
+      mediaType,
+    })
+  }
+  return references
+}
+
+function uploadedFileContentFingerprint(file: InputFile): string {
+  const hasText = file.text !== undefined
+  const hasBase64 = file.contentBase64 !== undefined
+  if (hasText === hasBase64) {
+    throw new RunAnswerError('invalid_answer', 'Uploaded file is invalid')
+  }
+  const bytes = hasText
+    ? Buffer.from(file.text as string, 'utf8')
+    : Buffer.from(file.contentBase64 as string, 'base64')
+  return createHash('sha256').update(bytes).digest('hex')
+}
+
+function candidateFileFingerprint(
+  references: InteractionFileReference[],
+  candidateFiles: InputFile[],
+  acceptedMediaTypes?: string[]
+): string | undefined {
+  if (references.length === 0) {
+    if (candidateFiles.length > 0) {
+      throw new RunAnswerError(
+        'invalid_answer',
+        'Uploaded files must be referenced by the answer'
+      )
+    }
+    return undefined
+  }
+
+  if (candidateFiles.length !== references.length) {
+    throw new RunAnswerError(
+      'invalid_answer',
+      'Uploaded files must match the answer references'
+    )
+  }
+
+  const referenceIds = new Set(references.map((reference) => reference.fileId))
+  if (referenceIds.size !== references.length) {
+    throw new RunAnswerError('invalid_answer', 'File references must be unique')
+  }
+
+  const filesById = new Map<string, InputFile>()
+  for (const file of candidateFiles) {
+    if (
+      typeof file.id !== 'string' ||
+      file.id.length === 0 ||
+      !referenceIds.has(file.id) ||
+      filesById.has(file.id)
+    ) {
+      throw new RunAnswerError(
+        'invalid_answer',
+        'Uploaded files must match the answer references'
+      )
+    }
+    filesById.set(file.id, file)
+  }
+
+  const fingerprintEntries = references.map((reference) => {
+    const file = filesById.get(reference.fileId)
+    if (
+      !file ||
+      typeof file.filename !== 'string' ||
+      file.filename.length === 0 ||
+      typeof file.mediaType !== 'string' ||
+      file.mediaType !== reference.mediaType ||
+      (acceptedMediaTypes && !acceptedMediaTypes.includes(file.mediaType))
+    ) {
+      throw new RunAnswerError(
+        'invalid_answer',
+        'Uploaded file type must match the answer and accepted types'
+      )
+    }
+    return {
+      fileId: reference.fileId,
+      filename: file.filename,
+      mediaType: file.mediaType,
+      contentFingerprint: uploadedFileContentFingerprint(file),
+    }
+  })
+
+  return createHash('sha256')
+    .update(JSON.stringify(fingerprintEntries))
+    .digest('hex')
+}
+
 function removeAnsweredQuestion(
   checkpoint: ResumeTailoringCheckpoint,
   interaction: InteractionRequest
@@ -459,6 +624,43 @@ function removeAnsweredQuestion(
     }
     return true
   })
+}
+
+/**
+ * Remember a stable-question answer so re-ingestion does not ask again.
+ *
+ * Only questions with a reusable id qualify: a `conflict:` id carries the
+ * conflicting values (and an entry-scoped `conflict:e:` id additionally drops
+ * the list index so a reordered entry keeps its decision), a plain `question:`
+ * id is hashed from the question text and options, and an entry-scoped
+ * `question:e:` id is hashed from the entry's identity. Positional ids
+ * (`candidate-normalization:N`) are not stored because they only identify a
+ * list slot. A plain model question about an indexed entry is not stored
+ * either: its id names the slot, and entry order can change when materials are
+ * re-read. A field may hold at most one decision; answering it again replaces
+ * the value.
+ */
+function recordMaterialDecision(
+  checkpoint: ResumeTailoringCheckpoint,
+  interaction: InteractionRequest,
+  value: unknown
+): ResumeTailoringCheckpoint['materialDecisions'] {
+  if (
+    !isReusableAnswerId(interaction.id, interaction.field) ||
+    typeof value !== 'string'
+  ) {
+    return checkpoint.materialDecisions
+  }
+  const decisions = (checkpoint.materialDecisions ?? []).filter(
+    (decision) =>
+      decision.id !== interaction.id && decision.field !== interaction.field
+  )
+  decisions.push({
+    id: interaction.id,
+    field: interaction.field,
+    value: value.trim(),
+  })
+  return decisions
 }
 
 export class ResumeAgentRunService {
@@ -518,10 +720,22 @@ export class ResumeAgentRunService {
     }
   }
 
-  async start(request: TailorResumeRequest): Promise<ResumeAgentRun> {
+  async start(
+    request: TailorResumeRequest,
+    options: { runId?: string } = {}
+  ): Promise<ResumeAgentRun> {
+    const requestedRunId = options.runId
+    if (
+      requestedRunId !== undefined &&
+      (typeof requestedRunId !== 'string' ||
+        !requestedRunId.trim() ||
+        requestedRunId.length > 128)
+    ) {
+      throw new RunStartConflictError('invalid_id')
+    }
     const now = this.now().toISOString()
     const run: ResumeAgentRun = {
-      id: this.idFactory(),
+      id: requestedRunId ?? this.idFactory(),
       status: 'queued',
       createdAt: now,
       updatedAt: now,
@@ -537,7 +751,21 @@ export class ResumeAgentRunService {
           createRunTask(run.id, 'prepare', 0, now)
         )
       : await this.store.create(storedRun)
-    if (!created) throw new Error('Run already exists')
+    if (!created) {
+      if (requestedRunId) {
+        const existing = await this.store.get(requestedRunId)
+        if (
+          existing?.request &&
+          JSON.stringify(existing.request) === JSON.stringify(request)
+        ) {
+          return existing.snapshot
+        }
+        throw new RunStartConflictError(
+          existing ? 'request_mismatch' : 'id_reserved'
+        )
+      }
+      throw new Error('Run already exists')
+    }
     if (this.durableStore) {
       this.schedule(() => this.claimAndExecuteNextTask())
     } else {
@@ -559,6 +787,22 @@ export class ResumeAgentRunService {
 
   async get(id: string): Promise<ResumeAgentRun | undefined> {
     return (await this.store.get(id))?.snapshot
+  }
+
+  async listVersions(id: string) {
+    return new ResumeVersionService(this.store).list(id)
+  }
+
+  async getVersion(id: string, versionId: string) {
+    return new ResumeVersionService(this.store).get(id, versionId)
+  }
+
+  async saveVersion(id: string, payload: unknown) {
+    return new ResumeVersionService(this.store).save(id, payload)
+  }
+
+  async deleteRun(id: string): Promise<DeleteTerminalRunResult> {
+    return this.store.deleteTerminalRun(id)
   }
 
   async close(): Promise<void> {
@@ -796,10 +1040,40 @@ export class ResumeAgentRunService {
       (receipt) => receipt.idempotencyKey === answer.idempotencyKey
     )
     if (existingReceipt) {
-      if (
+      const references = fileReferencesFromValue(answer.value)
+      const candidateFiles = options.candidateFiles ?? []
+      if (references?.length) {
+        if (!existingReceipt.fileFingerprint) {
+          // Older file receipts did not bind idempotency to uploaded bytes.
+          // Reject safely rather than replaying or repeating a billable run.
+          throw new RunAnswerError(
+            'idempotency_conflict',
+            'The uploaded file for this answer cannot be verified'
+          )
+        }
+        let replayFileFingerprint: string | undefined
+        try {
+          replayFileFingerprint = candidateFileFingerprint(
+            references,
+            candidateFiles
+          )
+        } catch {
+          replayFileFingerprint = undefined
+        }
+        if (
+          existingReceipt.interactionId === answer.interactionId &&
+          existingReceipt.valueFingerprint === valueFingerprint &&
+          existingReceipt.fileFingerprint === replayFileFingerprint
+        ) {
+          return current.snapshot
+        }
+      } else if (
+        !existingReceipt.fileFingerprint &&
+        candidateFiles.length === 0 &&
         existingReceipt.interactionId === answer.interactionId &&
         existingReceipt.valueFingerprint === valueFingerprint
       ) {
+        // Preserve JSON/no-file receipt replay, including old persisted runs.
         return current.snapshot
       }
       throw new RunAnswerError(
@@ -837,6 +1111,12 @@ export class ResumeAgentRunService {
         options.candidateFiles ?? []
       )
     }
+    if ((options.candidateFiles?.length ?? 0) > 0) {
+      throw new RunAnswerError(
+        'invalid_answer',
+        'This interaction does not accept uploaded files'
+      )
+    }
 
     let candidate: ResumeTailoringCheckpoint['candidate']
     try {
@@ -868,6 +1148,11 @@ export class ResumeAgentRunService {
         ...current.checkpoint,
         candidate,
         questions: removeAnsweredQuestion(current.checkpoint, interaction),
+        materialDecisions: recordMaterialDecision(
+          current.checkpoint,
+          interaction,
+          answer.value
+        ),
       },
       remaining,
       answerReceipts,
@@ -890,7 +1175,8 @@ export class ResumeAgentRunService {
     checkpoint: ResumeTailoringCheckpoint,
     nextInteractions: InteractionRequest[],
     answerReceipts: InteractionAnswerReceipt[],
-    answer: InteractionAnswer
+    answer: InteractionAnswer,
+    fileFingerprint?: string
   ): Promise<ResumeAgentRun> {
     if (nextInteractions[0]) {
       const snapshot: ResumeAgentRun = {
@@ -906,7 +1192,12 @@ export class ResumeAgentRunService {
         answerReceipts,
       })
       if (!updated) {
-        return this.resolveAnswerConflict(id, answer, answerFingerprint(answer))
+        return this.resolveAnswerConflict(
+          id,
+          answer,
+          answerFingerprint(answer),
+          fileFingerprint
+        )
       }
       return snapshot
     }
@@ -937,7 +1228,12 @@ export class ResumeAgentRunService {
         )
       : await this.store.compareAndSet(nextStoredRun)
     if (!updated) {
-      return this.resolveAnswerConflict(id, answer, answerFingerprint(answer))
+      return this.resolveAnswerConflict(
+        id,
+        answer,
+        answerFingerprint(answer),
+        fileFingerprint
+      )
     }
     if (this.durableStore) {
       this.schedule(() => this.claimAndExecuteNextTask())
@@ -965,6 +1261,12 @@ export class ResumeAgentRunService {
     valueFingerprint: string,
     candidateFiles: InputFile[]
   ): Promise<ResumeAgentRun> {
+    if (interaction.control.type !== 'file') {
+      throw new RunAnswerError(
+        'invalid_answer',
+        'This interaction does not accept uploaded files'
+      )
+    }
     let references: InteractionFileReference[]
     try {
       references = validateInteractionAnswer(
@@ -977,18 +1279,11 @@ export class ResumeAgentRunService {
       }
       throw error
     }
-    const filesById = new Map(
-      candidateFiles.map((file) => [file.id ?? '', file])
+    const fileFingerprint = candidateFileFingerprint(
+      references,
+      candidateFiles,
+      interaction.control.acceptedMediaTypes
     )
-    const missing = references.find(
-      (reference) => !filesById.has(reference.fileId)
-    )
-    if (missing) {
-      throw new RunAnswerError(
-        'invalid_answer',
-        `No uploaded file was provided for ${missing.fileId}`
-      )
-    }
     if (!current.checkpoint) {
       throw new RunAnswerError(
         'run_checkpoint_missing',
@@ -1002,6 +1297,7 @@ export class ResumeAgentRunService {
         interactionId: answer.interactionId,
         idempotencyKey: answer.idempotencyKey,
         valueFingerprint,
+        ...(fileFingerprint ? { fileFingerprint } : {}),
         answeredAt: this.now().toISOString(),
       },
     ]
@@ -1019,6 +1315,9 @@ export class ResumeAgentRunService {
       )
     }
 
+    const filesById = new Map(
+      candidateFiles.map((file) => [file.id as string, file])
+    )
     const referencedFiles = references.map(
       (reference) => filesById.get(reference.fileId) as InputFile
     )
@@ -1033,14 +1332,16 @@ export class ResumeAgentRunService {
       reingested,
       followUps,
       answerReceipts,
-      answer
+      answer,
+      fileFingerprint
     )
   }
 
   private async resolveAnswerConflict(
     id: string,
     answer: InteractionAnswer,
-    valueFingerprint: string
+    valueFingerprint: string,
+    fileFingerprint?: string
   ): Promise<ResumeAgentRun> {
     const winner = await this.store.get(id)
     const receipt = winner?.answerReceipts?.find(
@@ -1049,7 +1350,8 @@ export class ResumeAgentRunService {
     if (
       winner &&
       receipt?.interactionId === answer.interactionId &&
-      receipt.valueFingerprint === valueFingerprint
+      receipt.valueFingerprint === valueFingerprint &&
+      receipt.fileFingerprint === fileFingerprint
     ) {
       return winner.snapshot
     }

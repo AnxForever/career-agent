@@ -28,6 +28,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ProfileView } from '@/components/profile/profile-view'
 import type { AgentApiClient, AuthUser } from '@/lib/api/client'
 import type { ProfileResponse } from '@/lib/api/types'
+import {
+  type LocalProfileSaveResult,
+  localProfileStorageKey,
+  saveLocalProfile,
+} from '@/lib/local-profile'
+import type { ProfileDraft } from '@/lib/profile'
 import { LEGACY_PROFILE_KEY } from '@/lib/profile'
 
 const USER: AuthUser = {
@@ -78,7 +84,15 @@ function fakeClient(result: GetProfileResult) {
 
 function renderView(
   result: GetProfileResult,
-  overrides: { supportsProfile?: boolean } = {}
+  overrides: {
+    supportsProfile?: boolean
+    localProfileMode?: boolean
+    localProfile?: ProfileDraft | null
+    localProfileLoadError?: string | null
+    onSaveLocalProfile?: (
+      profile: ProfileDraft
+    ) => LocalProfileSaveResult | Promise<LocalProfileSaveResult>
+  } = {}
 ) {
   const onProfileChange = vi.fn()
   const fake = fakeClient(result)
@@ -87,6 +101,10 @@ function renderView(
       client={fake.client}
       user={USER}
       supportsProfile={overrides.supportsProfile ?? true}
+      localProfileMode={overrides.localProfileMode ?? false}
+      localProfile={overrides.localProfile ?? null}
+      localProfileLoadError={overrides.localProfileLoadError ?? null}
+      onSaveLocalProfile={overrides.onSaveLocalProfile}
       styleOptions={STYLE_OPTIONS}
       formatOptions={FORMAT_OPTIONS}
       maxMaterials={50}
@@ -94,7 +112,11 @@ function renderView(
       onLogout={vi.fn()}
     />
   )
-  return { ...fake, onProfileChange }
+  return {
+    ...fake,
+    onProfileChange,
+    onSaveLocalProfile: overrides.onSaveLocalProfile,
+  }
 }
 
 afterEach(() => {
@@ -239,9 +261,7 @@ describe('ProfileView · saving', () => {
       profile: PROFILE,
     })
 
-    await waitFor(() => {
-      expect(screen.getByText(/有未保存的改动|已保存|\s/)).toBeDefined()
-    })
+    await screen.findByText(/档案已保存/)
 
     fireEvent.click(screen.getByRole('button', { name: '编辑' }))
     fireEvent.change(screen.getByLabelText(/YAMLResume 文档/), {
@@ -263,5 +283,83 @@ describe('ProfileView · saving', () => {
         })
       )
     })
+  })
+
+  it('offers an explicit browser-only save without using server profile routes or legacy migration', async () => {
+    localStorage.setItem(LEGACY_PROFILE_KEY, 'basics:\n  name: Old Profile\n')
+    const { getProfile, putProfile, onSaveLocalProfile } = renderView(
+      { kind: 'not_found' },
+      {
+        supportsProfile: false,
+        localProfileMode: true,
+        onSaveLocalProfile: vi.fn(
+          (): LocalProfileSaveResult => ({ kind: 'ok' })
+        ),
+      }
+    )
+
+    expect(await screen.findByText('仅保存在此浏览器')).toBeDefined()
+    expect(screen.queryByText(/发现一份保存在本机的旧简历/)).toBeNull()
+    expect(getProfile).not.toHaveBeenCalled()
+    expect(putProfile).not.toHaveBeenCalled()
+    expect(onSaveLocalProfile).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: '粘贴简历' }))
+    fireEvent.change(screen.getByLabelText(/YAMLResume 文档/), {
+      target: {
+        value:
+          'content:\n  basics:\n    name: Sample Candidate\n  education: []\n',
+      },
+    })
+    fireEvent.click(screen.getByRole('button', { name: '设置默认偏好' }))
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+    await waitFor(() => {
+      expect(onSaveLocalProfile).toHaveBeenCalledWith(
+        expect.objectContaining({
+          resumeYaml:
+            'content:\n  basics:\n    name: Sample Candidate\n  education: []\n',
+          preferences: {
+            styles: ['ats-compact'],
+            formats: ['yaml', 'html', 'pdf'],
+          },
+        })
+      )
+    })
+    expect(screen.getByLabelText(/YAMLResume 文档/)).toHaveProperty(
+      'value',
+      'content:\n  basics:\n    name: Sample Candidate\n  education: []\n'
+    )
+  })
+
+  it('keeps a schema-invalid project draft and reports the missing real date', async () => {
+    const { getProfile, putProfile } = renderView(
+      { kind: 'not_found' },
+      {
+        supportsProfile: false,
+        localProfileMode: true,
+        onSaveLocalProfile: (profile) => saveLocalProfile('', profile),
+      }
+    )
+
+    await screen.findByText('仅保存在此浏览器')
+    fireEvent.click(screen.getByRole('button', { name: '粘贴简历' }))
+    const invalidResume =
+      'content:\n  basics:\n    name: Sample Candidate\n  education: []\n  projects:\n    - name: Demo\n      summary: A project without dates.\n'
+    fireEvent.change(screen.getByLabelText(/YAMLResume 文档/), {
+      target: { value: invalidResume },
+    })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+    const saveError = await screen.findByRole('alert', {}, { timeout: 30_000 })
+    expect(saveError.textContent).toContain('projects.0.startDate')
+    expect(screen.getByLabelText(/YAMLResume 文档/)).toHaveProperty(
+      'value',
+      invalidResume
+    )
+    expect(screen.getByText('有未保存的改动')).toBeDefined()
+    expect(localStorage.getItem(localProfileStorageKey(''))).toBeNull()
+    expect(getProfile).not.toHaveBeenCalled()
+    expect(putProfile).not.toHaveBeenCalled()
   })
 })

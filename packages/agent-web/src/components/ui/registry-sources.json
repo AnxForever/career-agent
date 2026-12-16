@@ -1,0 +1,127 @@
+[
+  {
+    "name": "career-agent-complete-page-layouts-ra038",
+    "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/tree/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version",
+    "retrieved": "2026-11-14",
+    "license": "MIT",
+    "adaptation": "Current complete application shell and page compositions. Screen-by-screen source paths, narrow adaptations and retained domain controls are recorded in ./opensource/page-sources.json. This replaces RA-037 independently designed page layouts."
+  },
+  {
+    "name": "resume-studio-source-components",
+    "url": "https://github.com/sortui/ui/tree/664a42e05aef13fee59c8da5209eef3ef9a84d4f",
+    "retrieved": "2026-11-14",
+    "license": "MIT",
+    "adaptation": "Actual SortUI and AffectUI source adaptations replace the earlier composer/welcome pattern implementations. Exact upstream files, separate repository commits, copyright and adaptation boundaries are recorded in ./opensource/provenance.json. Existing Nova/Base UI primitives and conversation controller retained."
+  },
+  {
+    "name": "student-conversation-composer-pattern",
+    "url": "https://github.com/BoardUI/boardui/blob/ec5c5eb3e29c2441be63b9422cd54f411ef23466/components/application/agent-chat/agent-composer.tsx",
+    "retrieved": "2026-10-28",
+    "license": "MIT",
+    "adaptation": "Composer proportions and send/stop interaction adapted with existing Nova Button/Textarea and Lucide; no provider, storage, React Aria, or AI SDK imported"
+  },
+  {
+    "name": "student-conversation-welcome-pattern",
+    "url": "https://github.com/sortui/ui/blob/0f9c5540b666b2b6436932c3a6613c2e0f0e14a8/registry/blocks/chat-welcome-01/components/chat-welcome.tsx",
+    "retrieved": "2026-10-28",
+    "license": "MIT",
+    "adaptation": "Welcome, suggestion chips, and readable message flow patterns; owned Nova components and project semantic tokens retained"
+  },
+  {
+    "name": "student-conversation-followup-pattern",
+    "url": "https://github.com/preetsuthar17/hextaui/blob/8e1dc5a0a75944cbc971fd5c48c8339331d847d1/components/ui/questionnaire.tsx",
+    "retrieved": "2026-10-28",
+    "license": "MIT",
+    "adaptation": "Single-question card and optional education choices; no fixed mandatory questionnaire, completion score, new primitive, or Tabler dependency"
+  },
+  {
+    "name": "button",
+    "url": "https://ui.shadcn.com/r/styles/base-nova/button.json",
+    "retrieved": "2026-10-20",
+    "adaptation": "Local imports; Lucide only; project license; shared cn helper"
+  },
+  {
+    "name": "input",
+    "url": "https://ui.shadcn.com/r/styles/base-nova/input.json",
+    "retrieved": "2026-10-20",
+    "adaptation": "Local imports; Lucide only; project license; shared cn helper"
+  },
+  {
+    "name": "textarea",
+    "url": "https://ui.shadcn.com/r/styles/base-nova/textarea.json",
+    "retrieved": "2026-10-20",
+    "adaptation": "Local imports; Lucide only; project license; shared cn helper"
+  },
+  {
+    "name": "select",
+    "url": "https://ui.shadcn.com/r/styles/base-nova/select.json",
+    "retrieved": "2026-10-20",
+    "adaptation": "Local imports; Lucide only; project license; shared cn helper"
+  },
+  {
+    "name": "toggle",
+    "url": "https://ui.shadcn.com/r/styles/base-nova/toggle.json",
+    "retrieved": "2026-10-20",
+    "adaptation": "Local imports; Lucide only; project license; shared cn helper"
+  },
+  {
+    "name": "toggle-group",
+    "url": "https://ui.shadcn.com/r/styles/base-nova/toggle-group.json",
+    "retrieved": "2026-10-20",
+    "adaptation": "Local imports; Lucide only; project license; shared cn helper"
+  },
+  {
+    "name": "dialog",
+    "url": "https://ui.shadcn.com/r/styles/base-nova/dialog.json",
+    "retrieved": "2026-10-20",
+    "adaptation": "Local imports; Lucide only; project license; shared cn helper"
+  },
+  {
+    "name": "alert-dialog",
+    "url": "https://ui.shadcn.com/r/styles/base-nova/alert-dialog.json",
+    "retrieved": "2026-10-20",
+    "adaptation": "Local imports; Lucide only; project license; shared cn helper"
+  },
+  {
+    "name": "alert",
+    "url": "https://ui.shadcn.com/r/styles/base-nova/alert.json",
+    "retrieved": "2026-10-20",
+    "adaptation": "Local imports; Lucide only; project license; shared cn helper"
+  },
+  {
+    "name": "avatar",
+    "url": "https://ui.shadcn.com/r/styles/base-nova/avatar.json",
+    "retrieved": "2026-10-20",
+    "adaptation": "Local imports; Lucide only; project license; shared cn helper"
+  },
+  {
+    "name": "badge",
+    "url": "https://ui.shadcn.com/r/styles/base-nova/badge.json",
+    "retrieved": "2026-10-20",
+    "adaptation": "Local imports; Lucide only; project license; shared cn helper"
+  },
+  {
+    "name": "tabs",
+    "url": "https://ui.shadcn.com/r/styles/base-nova/tabs.json",
+    "retrieved": "2026-10-20",
+    "adaptation": "Local imports; Lucide only; project license; shared cn helper"
+  },
+  {
+    "name": "card",
+    "url": "https://ui.shadcn.com/r/styles/base-nova/card.json",
+    "retrieved": "2026-10-20",
+    "adaptation": "Local imports; Lucide only; project license; shared cn helper"
+  },
+  {
+    "name": "separator",
+    "url": "https://ui.shadcn.com/r/styles/base-nova/separator.json",
+    "retrieved": "2026-10-20",
+    "adaptation": "Local imports; Lucide only; project license; shared cn helper"
+  },
+  {
+    "url": "https://ui.shadcn.com/r/styles/base-nova/resizable.json",
+    "retrieved": "2026-10-20",
+    "name": "resizable",
+    "adaptation": "Local shared cn helper"
+  }
+]

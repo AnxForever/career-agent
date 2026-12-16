@@ -38,6 +38,15 @@ const FORBIDDEN_PATH_SEGMENTS = new Set([
   'constructor',
 ])
 
+/**
+ * Question ids come from two places: deterministic producers (which derive a
+ * stable id such as `conflict:content.basics.phone`) and model output. Only a
+ * bounded, single-line id may become an interaction id; anything else keeps
+ * the positional fallback. The pattern must stay in sync with
+ * `FollowUpQuestionSchema.id`.
+ */
+const QUESTION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/
+
 export class InteractionValidationError extends Error {
   constructor(message: string) {
     super(message)
@@ -79,10 +88,11 @@ export function createInteractionRequests(
     important: 1,
     optional: 2,
   }
+  const interactionIds = assignInteractionIds(questions)
   const interactions = questions.map(
     (question, index) =>
       InteractionRequestSchema.parse({
-        id: `candidate-normalization:${index + 1}`,
+        id: interactionIds[index] as string,
         field: question.field,
         prompt: question.question,
         reason: question.reason,
@@ -95,6 +105,45 @@ export function createInteractionRequests(
   return interactions.sort(
     (left, right) => severityRank[left.severity] - severityRank[right.severity]
   )
+}
+
+/**
+ * Prefer a producer-supplied stable id so answering does not depend on list
+ * position, and fall back to `candidate-normalization:N` otherwise.
+ *
+ * A stable id is used only when it is well-formed and unique in this batch;
+ * the fallback never reuses an id already taken, so two questions can never
+ * share an interaction id.
+ */
+function assignInteractionIds(questions: FollowUpQuestion[]): string[] {
+  const claimCounts = new Map<string, number>()
+  for (const question of questions) {
+    if (question.id && QUESTION_ID_PATTERN.test(question.id)) {
+      claimCounts.set(question.id, (claimCounts.get(question.id) ?? 0) + 1)
+    }
+  }
+
+  const used = new Set<string>()
+  return questions.map((question, index) => {
+    const claimed = question.id
+    if (
+      claimed &&
+      QUESTION_ID_PATTERN.test(claimed) &&
+      claimCounts.get(claimed) === 1 &&
+      !used.has(claimed)
+    ) {
+      used.add(claimed)
+      return claimed
+    }
+    let position = index + 1
+    let candidate = `candidate-normalization:${position}`
+    while (used.has(candidate)) {
+      position += 1
+      candidate = `candidate-normalization:${position}`
+    }
+    used.add(candidate)
+    return candidate
+  })
 }
 
 export function validateInteractionAnswer(

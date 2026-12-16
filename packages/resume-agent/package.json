@@ -11,6 +11,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./pdf-inspection-worker": {
+      "types": "./dist/rendering/pdf-inspection-worker.d.ts",
+      "default": "./dist/rendering/pdf-inspection-worker.js"
     }
   },
   "scripts": {
@@ -24,6 +28,7 @@
   },
   "dependencies": {
     "@yamlresume/core": "workspace:*",
+    "@yamlresume/reactive-resume-renderer": "workspace:*",
     "docx": "^9.7.1",
     "mammoth": "^1.12.3",
     "pdfjs-dist": "^6.3.289",

@@ -1,6 +1,10 @@
 /**
  * MIT License
  *
+ * Copyright (c) 2025 Bytedance Ltd. and/or affiliates.
+ * Copyright (c) 2025-2026 DeerFlow Authors.
+ *
+ * Copyright (c) 2025 ShadcnStore
  * Copyright (c) 2023–Present PPResume (https://ppresume.com)
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -24,18 +28,18 @@
 
 'use client'
 
-import { Button } from '@appica/ui-react/button'
-import { Field, FieldLabel } from '@appica/ui-react/field'
-import { Input } from '@appica/ui-react/input'
+import { Button } from '@/components/deerflow/ui/button'
+import { SettingsSection } from '@/components/profile/settings-section'
+import { Field, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@appica/ui-react/select'
-import { Toggle } from '@appica/ui-react/toggle'
-import { ToggleGroup } from '@appica/ui-react/toggle-group'
+} from '@/components/ui/select'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import type {
   OutputFormat,
   StylePresetID,
@@ -76,13 +80,13 @@ function ChipGroup({
       className="flex flex-wrap gap-2"
     >
       {options.map((option) => (
-        <Toggle
+        <ToggleGroupItem
           key={option.id}
           value={option.id}
-          className="border-border text-foreground data-pressed:bg-secondary-subtle data-pressed:text-secondary-emphasis data-pressed:border-secondary-emphasis rounded-full border px-3 py-1.5 text-xs transition-colors"
+          className="rounded-md border border-input px-3 data-pressed:bg-accent data-pressed:text-accent-foreground"
         >
           {option.label}
-        </Toggle>
+        </ToggleGroupItem>
       ))}
     </ToggleGroup>
   )
@@ -100,14 +104,12 @@ export function ProfilePreferences({
 
   if (!preferences) {
     return (
-      <section id="profile-preferences" aria-labelledby="profile-title">
-        <h2
-          id="profile-title"
-          className="text-foreground-strong text-[17px] font-semibold tracking-tight"
-        >
-          偏好
-        </h2>
-        <div className="bg-background shadow-md mt-3 rounded-md px-5 py-5">
+      <SettingsSection
+        id="profile-preferences"
+        titleId="profile-title"
+        title="偏好"
+      >
+        <div className="space-y-4">
           <p className="text-foreground-muted text-sm leading-relaxed">
             还没有默认输出偏好。新 Run 会使用输入台选中的场景预设。
           </p>
@@ -126,28 +128,23 @@ export function ProfilePreferences({
             设置默认偏好
           </Button>
         </div>
-      </section>
+      </SettingsSection>
     )
   }
 
   return (
-    <section id="profile-preferences" aria-labelledby="profile-title">
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <h2
-          id="profile-title"
-          className="text-foreground-strong text-[17px] font-semibold tracking-tight"
-        >
-          偏好
-        </h2>
+    <SettingsSection
+      id="profile-preferences"
+      titleId="profile-title"
+      title="偏好"
+      description="新 Run 的默认值。输入台仍然可以当场改，这里只是省掉每次重选。"
+      actions={
         <Button variant="ghost" size="sm" onClick={() => onChange(null)}>
           清除默认值
         </Button>
-      </div>
-      <p className="text-foreground-muted mt-1 text-xs leading-relaxed">
-        新 Run 的默认值。输入台仍然可以当场改，这里只是省掉每次重选。
-      </p>
-
-      <div className="bg-background shadow-md mt-3 flex flex-col gap-5 rounded-md px-5 py-5">
+      }
+    >
+      <div className="flex flex-col gap-6">
         <Field>
           <FieldLabel>目标岗位</FieldLabel>
           <Input
@@ -160,7 +157,7 @@ export function ProfilePreferences({
           />
         </Field>
 
-        <div className="flex flex-col gap-5 sm:flex-row">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field className="flex-1">
             <FieldLabel>简历语言</FieldLabel>
             <Select
@@ -236,6 +233,6 @@ export function ProfilePreferences({
           />
         </Field>
       </div>
-    </section>
+    </SettingsSection>
   )
 }

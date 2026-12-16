@@ -1,0 +1,35 @@
+{
+  "basis": "Geometry and font-role measurements of the official English gallery PDFs; these values are a Chinese adaptation, not unpublished official preset source.",
+  "observedAt": "2026-11-14",
+  "sourceCommit": "e09a4a8a8a78f8499f929733b65ff5bbb613ef31",
+  "shared": { "marginX": 28, "marginY": 18, "lineHeight": 1.35, "headingWeight": 600 },
+  "bronzor": {
+    "officialPdf": "https://rxresu.me/templates/pdf/bronzor.pdf",
+    "sidebarWidth": 22,
+    "bodySize": 10,
+    "observedEnglishBodySize": 9.8,
+    "headingSize": 12.4,
+    "primary": "#244E82",
+    "bodyFamily": "Noto Sans SC",
+    "headingFamily": "Noto Sans SC"
+  },
+  "leafish": {
+    "officialPdf": "https://rxresu.me/templates/pdf/leafish.pdf",
+    "sidebarWidth": 31,
+    "bodySize": 10,
+    "headingSize": 12.7,
+    "primary": "#4D679B",
+    "bodyFamily": "Noto Sans SC",
+    "headingFamily": "Noto Sans SC"
+  },
+  "pikachu": {
+    "officialPdf": "https://rxresu.me/templates/pdf/pikachu.pdf",
+    "sidebarWidth": 31,
+    "bodySize": 10.9,
+    "headingSize": 13.8,
+    "primary": "#985169",
+    "bodyFamily": "Noto Sans SC",
+    "headingFamily": "Noto Serif SC"
+  },
+  "fontAdaptation": "Noto families replace the original Latin families for Chinese. A separately recorded loader patch preserves 600 for Noto Sans SC and Noto Serif SC only; font URLs and SHA-256 are in fonts/manifest.json. Actual generated PDF embeddings were verified using OS/2.usWeightClass, rather than inferred from family names."
+}

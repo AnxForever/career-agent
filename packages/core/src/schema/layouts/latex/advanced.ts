@@ -47,6 +47,9 @@ export const LatexAdvancedSchema = z.object({
       // renderers, but it was never added to the validator, so passing it was
       // silently stripped and levels always rendered.
       showSkillLevels: z.boolean().default(true),
+      headerAlignment: z.enum(['left', 'center']).optional(),
+      // Explicit opt-in: omission must retain the original template output.
+      presentation: z.enum(['professional']).optional(),
     })
     .nullish()
     .meta({

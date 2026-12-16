@@ -172,3 +172,9 @@ packages/cli/my-resume.*
 
 # Per-package runtime data (SQLite run/auth stores written by the local API runtime)
 packages/*/.data/
+
+# Career Agent 本地导出
+.career-agent/
+
+# Local scratch runs and debug artifacts
+/.tmp/

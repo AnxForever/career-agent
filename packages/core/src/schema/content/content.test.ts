@@ -24,7 +24,8 @@
 
 import { describe, expect, it } from 'vitest'
 
-import { type Content, FLUENCY_OPTIONS } from '@/models'
+import { type Content, FLUENCY_OPTIONS, LEVEL_OPTIONS } from '@/models'
+import { optionSchemaMessage } from '../primitives'
 import { validateZodErrors } from '../zod'
 import { ContentSchema } from './content'
 
@@ -48,6 +49,7 @@ describe('ContentSchema', () => {
         content: {
           basics,
           education,
+          skills: [{ name: 'Skill' }],
         },
       },
     ]
@@ -397,7 +399,7 @@ describe('ContentSchema', () => {
           education,
 
           // @ts-ignore
-          skills: [{ name: 'Skill' }],
+          skills: [{ name: 'Skill', level: 'Made-up' }],
         },
         error: {
           errors: [],
@@ -412,7 +414,7 @@ describe('ContentSchema', () => {
                       errors: [],
                       properties: {
                         level: {
-                          errors: ['level option is required.'],
+                          errors: [optionSchemaMessage(LEVEL_OPTIONS, 'level')],
                         },
                       },
                     },

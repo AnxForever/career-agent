@@ -183,9 +183,11 @@ describe('ProfileResume · editor', () => {
       () => {
         expect(screen.getByText('通过 ResumeSchema 校验。')).toBeDefined()
       },
-      { timeout: 5000 }
+      // The real schema chunk is imported lazily from the D: workspace; cold
+      // WSL/Vite runs can take longer than the default 5 seconds to resolve it.
+      { timeout: 20_000 }
     )
-  })
+  }, 30_000)
 
   it('reports a schema rejection the YAML parser was happy with, by path', async () => {
     // YAML accepts an incomplete document; the schema does not. Without this

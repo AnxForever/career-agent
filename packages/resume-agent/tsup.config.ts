@@ -5,7 +5,7 @@ import { baseConfig } from '../../tsup.config.base'
 export default defineConfig({
   ...baseConfig,
   dts: true,
-  entry: ['src/index.ts'],
+  entry: ['src/index.ts', 'src/rendering/pdf-inspection-worker.ts'],
   // Optional peer: loaded lazily by the transformers embedding adapter and
   // never bundled, so the library stays small for consumers without it.
   external: ['@huggingface/transformers'],

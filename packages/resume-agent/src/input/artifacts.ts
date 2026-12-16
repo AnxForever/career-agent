@@ -44,6 +44,7 @@ export { ArtifactInputError } from '@/input/errors'
 
 export const MAX_ARTIFACT_BYTES = 12 * 1024 * 1024
 export const MAX_TOTAL_ARTIFACT_BYTES = 30 * 1024 * 1024
+export const MAX_ARTIFACT_PDF_PAGES = 100
 
 const IMAGE_MEDIA_TYPES = new Set([
   'image/gif',
@@ -56,7 +57,7 @@ const PDF_STANDARD_FONT_DATA_URL = fileURLToPath(
     '../../standard_fonts/',
     import.meta.resolve('pdfjs-dist/legacy/build/pdf.mjs')
   )
-)
+).replaceAll('\\', '/')
 const PDF_STANDARD_FONT_WARNING =
   'PDF standard font resources are unavailable or invalid; extracted text may be incomplete'
 const MIN_STANDARD_FONT_BYTES = 1024
@@ -210,6 +211,12 @@ async function extractPdfText(
   const pages: string[] = []
 
   try {
+    if (document.numPages > MAX_ARTIFACT_PDF_PAGES) {
+      throw new ArtifactInputError(
+        'document_limit_exceeded',
+        `PDF exceeds the ${MAX_ARTIFACT_PDF_PAGES} page reading limit; split it into smaller files or upload the relevant pages.`
+      )
+    }
     for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
       const page = await document.getPage(pageNumber)
       const content = await page.getTextContent()
@@ -305,6 +312,7 @@ export async function extractArtifact(
       }
       return { id, filename: file.filename, mediaType, kind, text, warnings }
     } catch (error) {
+      if (error instanceof ArtifactInputError) throw error
       throw new ArtifactInputError(
         error instanceof Error && error.name === 'PasswordException'
           ? 'encrypted_document'

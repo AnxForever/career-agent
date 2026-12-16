@@ -1,8 +1,8 @@
 # Resume Agent 直接对话 Feature Brief
 
 > Feature ID：RA-017
-> 状态：Implemented for development；尚未完成前端接入和生产级会话治理
-> 最后审阅：2026-09-16
+> 状态：Implemented for development；基础输入流已接入，尚未完成生产级会话治理
+> 最后审阅：2026-10-20
 
 ## 用户结果
 
@@ -53,8 +53,11 @@ anonymous -> authenticated chat -> readyToGenerate hint
 
 ### Security follow-up
 
-个人主页简历已按 RA-017-S 迁移到按用户隔离的服务端档案存储（AES-256-GCM 加密落库、AAD 绑定 userId 与 key id、独立删除入口），浏览器 `localStorage` 中不再保留副本——旧键在迁移后由页面主动清除。详见
-[`resume-agent-career-profile.zh-CN.md`](./resume-agent-career-profile.zh-CN.md)。
+账号模式下，个人主页简历继续按 RA-017-S 存入按用户隔离的服务端档案（AES-256-GCM 加密落库、AAD 绑定 userId 与 key id、独立删除入口）；登录账号不会降级保存明文本机副本。旧版 `localStorage` 档案只在用户主动迁入账号的既有流程中处理。
+
+无认证单用户模式是明确的本机开发例外：仅当认证关闭且 capabilities 没有服务端档案能力时，用户点击“保存”才将简历与偏好写入当前浏览器。页面说明该数据未加密、同一浏览器配置文件的其他使用者或同源脚本可能读取；键按后端地址隔离，“清除本地数据”会删除该档案。此模式不自动读取或迁移 legacy 简历键；可解析的 YAMLResume 文档在保存前通过完整 `ResumeSchema` 校验，失败时保留草稿且不覆盖此前保存值。详见
+[`resume-agent-career-profile.zh-CN.md`](./resume-agent-career-profile.zh-CN.md) 与
+[`career-agent-local-usability.zh-CN.md`](./career-agent-local-usability.zh-CN.md)。
 
 仍未完成的部分：会话失效策略是「退出登录不删除档案」，这是刻意选择而非遗漏；档案的加密密钥轮换只在下次保存时生效，没有后台重加密任务；材料文件（PDF/DOCX）不落库。
 
@@ -65,6 +68,6 @@ anonymous -> authenticated chat -> readyToGenerate hint
 | Primary evidence | 本地 API/OpenAPI/schema 与现有 Run/事实校验边界 |
 | Independent evidence | fake LLM 的 Agent chat 测试、真实 HTTP route 测试、认证错误映射 |
 | Decision | Adapt 现有 OpenAI-compatible structured JSON seam；不引入聊天框架或流式协议 |
-| Coverage | Partial：后端契约 covered，前端、真实模型质量和长期会话仍未验证 |
-| Remaining gap | 前端输入与选择控件、重复真实 chat Eval、会话持久化/删除、流式输出、工具授权 |
+| Coverage | Partial：后端契约与基础输入用途分类已接入；真实模型定制质量和长期会话仍未验证 |
+| Remaining gap | 生产级会话持久化/删除、重复真实 chat Eval、流式输出、工具授权 |
 | Historical gap | Backfilled；此前前端 brief 明确记录后端没有 message 语义 |

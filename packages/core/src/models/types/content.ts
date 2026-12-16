@@ -447,8 +447,8 @@ export type References = {
  * @see {@link skillItemSchema} for its schema constraints.
  */
 type SkillItem = {
-  /** Proficiency level in the skill. */
-  level: Level
+  /** Optional self-declared proficiency; never infer a rating from keywords. */
+  level?: Level
   /** Name of the skill. */
   name: string
 

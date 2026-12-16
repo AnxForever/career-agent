@@ -26,16 +26,19 @@ import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import {
   chmod,
+  copyFile,
   link,
   lstat,
   mkdir,
+  mkdtemp,
   open,
   rename,
   rm,
   stat,
   unlink,
 } from 'node:fs/promises'
-import { dirname, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
 import { backup, DatabaseSync } from 'node:sqlite'
 import { pathToFileURL } from 'node:url'
 
@@ -121,12 +124,32 @@ async function pathExists(path: string): Promise<boolean> {
   }
 }
 
-async function hasPendingWal(path: string): Promise<boolean> {
+/**
+ * Reads the schema version of a consistent snapshot.
+ *
+ * A non-empty `-wal` file is not evidence of a live writer: an unclean shutdown
+ * leaves it behind and SQLite replays it on the next open. Refusing in that
+ * state locks a crashed installation out of its own data forever, so the
+ * pending log is copied next to the database and inspected there. The original
+ * files stay untouched, which keeps the read side-effect free while a running
+ * server may still be writing.
+ */
+async function inspectRunDatabaseSnapshot(path: string): Promise<number> {
+  if (!(await pathExists(`${path}-wal`))) {
+    // Without a pending log an immutable read is exact and creates no sidecars.
+    return inspectRunDatabase(path, { immutable: true })
+  }
+  const directory = await mkdtemp(join(tmpdir(), 'yamlresume-run-snapshot-'))
   try {
-    return (await stat(`${path}-wal`)).size > 0
-  } catch (error) {
-    if (isMissing(error)) return false
-    throw new LocalDataError('invalid_database')
+    const snapshotPath = join(directory, 'snapshot.sqlite')
+    await copyFile(path, snapshotPath)
+    await copyFile(`${path}-wal`, `${snapshotPath}-wal`)
+    if (await pathExists(`${path}-shm`)) {
+      await copyFile(`${path}-shm`, `${snapshotPath}-shm`)
+    }
+    return inspectRunDatabase(snapshotPath)
+  } finally {
+    await rm(directory, { recursive: true, force: true })
   }
 }
 
@@ -210,13 +233,7 @@ export async function checkLocalRunDatabase(
   const databasePath = resolve(path)
   if (!(await pathExists(databasePath))) return { state: 'missing' }
   await assertRegularSource(databasePath)
-  if (await hasPendingWal(databasePath)) {
-    throw new LocalDataError('database_in_use')
-  }
-  const schemaVersion = inspectRunDatabase(databasePath, { immutable: true })
-  if (await hasPendingWal(databasePath)) {
-    throw new LocalDataError('database_in_use')
-  }
+  const schemaVersion = await inspectRunDatabaseSnapshot(databasePath)
   if (schemaVersion > SQLITE_RUN_STORE_SCHEMA_VERSION) {
     throw new LocalDataError('unsupported_schema')
   }
@@ -331,14 +348,27 @@ export async function restoreLocalRunDatabase(
   ) {
     throw new LocalDataError('invalid_configuration')
   }
-  if (
+  const targetExists = await pathExists(targetPath)
+  if (targetExists) {
+    // A stale sidecar from a crashed run must not block a restore; a live one
+    // cannot be removed on Windows and that failure is the "in use" signal.
+    try {
+      await Promise.all(
+        [`${targetPath}-wal`, `${targetPath}-shm`].map((artifactPath) =>
+          rm(artifactPath, { force: true })
+        )
+      )
+    } catch {
+      throw new LocalDataError('database_in_use')
+    }
+  } else if (
     (await pathExists(`${targetPath}-wal`)) ||
     (await pathExists(`${targetPath}-shm`))
   ) {
     throw new LocalDataError('database_in_use')
   }
 
-  if (!(await pathExists(targetPath))) {
+  if (!targetExists) {
     const restored = await backupLocalRunDatabase({
       sourcePath: backupPath,
       destinationPath: targetPath,

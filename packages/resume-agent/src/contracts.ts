@@ -108,6 +108,10 @@ export const StylePresetSchema = z.enum([
   'modern-classic',
   'modern-casual',
   'developer-two-column',
+  'executive-serif',
+  'creative-sidebar',
+  'technical-compact',
+  'editorial-modern',
 ])
 
 export const TailorPreferencesSchema = z.object({
@@ -128,7 +132,7 @@ export const TailorPreferencesSchema = z.object({
     .min(1)
     .max(10)
     .default(['yaml', 'json', 'markdown', 'html', 'latex']),
-  styles: z.array(StylePresetSchema).min(1).max(5).default(['ats-compact']),
+  styles: z.array(StylePresetSchema).min(1).max(9).default(['ats-compact']),
 })
 
 export const TailorResumeRequestSchema = z
@@ -290,6 +294,22 @@ export const InteractionControlSchema = z
   })
 
 export const FollowUpQuestionSchema = z.object({
+  /**
+   * Optional stable identifier supplied by a deterministic question producer.
+   * When present and unique, it becomes the interaction id so a re-run can be
+   * matched to the same question instead of a list position.
+   *
+   * A malformed id from a model must not fail the whole structured response:
+   * the interaction layer ignores anything that does not match the pattern, so
+   * it is dropped here and the question keeps its positional id.
+   */
+  id: z
+    .string()
+    .min(1)
+    .max(200)
+    .regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/)
+    .optional()
+    .catch(undefined),
   field: z.string().min(1).max(500),
   question: z.string().min(1).max(2_000),
   reason: z.string().min(1).max(2_000),
@@ -418,11 +438,54 @@ const REQUIRED_OUTPUT_VALUE_SCHEMA = z
   .unknown()
   .refine((value) => value !== undefined, { message: 'Required' })
 
+const ArtifactResumeEntrySchema = z.object({
+  artifactId: z.string().min(1).max(200),
+  resume: REQUIRED_OUTPUT_VALUE_SCHEMA,
+})
+
+const ArtifactConflictEntrySchema = z.object({
+  artifactId: z.string().min(1).max(200),
+  field: z.string().min(1).max(500),
+  values: z.array(z.string().min(1).max(500)).min(2).max(5),
+})
+
 export const CandidateNormalizationResponseSchema = z.object({
   resume: REQUIRED_OUTPUT_VALUE_SCHEMA,
+  /**
+   * One independent extraction per uploaded file.
+   *
+   * The merged `resume` is what the model reconciles; these entries are how a
+   * contradiction inside PDF/Word/text material becomes visible at all. The
+   * model is told to extract each file alone, and the caller merges them
+   * deterministically. Coverage is verified artifact by artifact; a missing
+   * entry triggers one focused second attempt before a file is called
+   * uncompared.
+   */
+  artifactResumes: z.array(ArtifactResumeEntrySchema).default([]),
+  /**
+   * Facts that one uploaded file states more than once with different values.
+   *
+   * A per-file extraction is already reconciled, so a contradiction inside one
+   * file would otherwise vanish. The model reports the distinct values it saw;
+   * the caller verifies the field exists in the normalized profile and turns
+   * the report into a confirmation question.
+   */
+  artifactConflicts: z.array(ArtifactConflictEntrySchema).default([]),
   sourceArtifactIds: z.array(z.string()).default([]),
   questions: z.array(FollowUpQuestionSchema).default([]),
   warnings: z.array(z.string()).default([]),
+})
+
+/**
+ * A narrower response used for a focused second extraction attempt.
+ *
+ * The first normalization response is a large, mixed task. When it fails to
+ * return a per-file extraction, one dedicated call over only those files is a
+ * bounded way to recover coverage instead of declaring them uncompared.
+ */
+export const CandidateArtifactExtractionResponseSchema = z.object({
+  artifactResumes: z.array(ArtifactResumeEntrySchema).default([]),
+  artifactConflicts: z.array(ArtifactConflictEntrySchema).default([]),
 })
 
 export const DraftResponseSchema = z.object({
@@ -515,6 +578,23 @@ export interface AgentTraceEvent {
   metadata?: Record<string, string | number | boolean>
 }
 
+/**
+ * A user-confirmed answer to a candidate fact question that has a stable id.
+ *
+ * Two producers emit stable ids: the deterministic material merge
+ * (`conflict:<path>:<signature>`) and model normalization questions
+ * (`question:<signature>` derived from field, prompt and options). The
+ * signature changes when the underlying conflict values or the question
+ * change, so a decision goes stale instead of being applied to a different
+ * choice. Answers that are not strings (multi-select, date range, files) are
+ * not persisted here.
+ */
+export interface MaterialDecision {
+  id: string
+  field: string
+  value: string
+}
+
 export interface ResumeTailoringCheckpoint {
   version: 1
   jobText: string
@@ -524,6 +604,8 @@ export interface ResumeTailoringCheckpoint {
   preferences: TailorPreferences
   questions: FollowUpQuestion[]
   warnings: string[]
+  /** User-settled material conflicts, re-applied during re-ingestion. */
+  materialDecisions?: MaterialDecision[]
   trace: AgentTraceEvent[]
 }
 
@@ -597,6 +679,7 @@ export interface TailorResumeResult {
   status: Extract<AgentRunStatus, 'completed'>
   jobSpec: JobSpec
   matchReport: MatchReport
+  sourceEvidence?: Evidence[]
   diff: ResumeDiff
   quality: QualityReport
   resume: Resume
@@ -684,6 +767,8 @@ export interface StructuredOutputTelemetry {
   model: string
   modelCalls: number
   repairAttempts: number
+  /** Sanitized schema paths/codes from repaired outputs; never contains values. */
+  repairIssues?: Array<{ path: string; code: string }>
   transportAttempts: number
   durationMs: number
   normalizedOutput: boolean

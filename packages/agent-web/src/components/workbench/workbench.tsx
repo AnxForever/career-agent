@@ -1,6 +1,10 @@
 /**
  * MIT License
  *
+ * Copyright (c) 2025 Bytedance Ltd. and/or its affiliates
+ * Copyright (c) 2025-2026 DeerFlow Authors
+ * Copyright (c) 2025 ShadcnStore
+ *
  * Copyright (c) 2023–Present PPResume (https://ppresume.com)
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -22,16 +26,27 @@
  * IN THE SOFTWARE.
  */
 
+// Workspace frame follows DeerFlow's workspace-container.tsx and chats/chat-box.tsx,
+// commit a68dc2a1a01d776e45cee10b600105beef44f059 (MIT). Resume-specific diagnostics
+// remain Career Agent extensions; the existing controller stays authoritative.
+
 'use client'
 
-import { ArrowLeft, Gauge } from 'lucide-react'
-import { useState } from 'react'
+import { ArrowLeft, RefreshCw } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Button } from '@/components/deerflow/ui/button'
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+} from '@/components/ui/resizable'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { ArtifactPane } from '@/components/workbench/artifact-pane'
 import {
   type AnswerPayload,
   InteractionCard,
 } from '@/components/workbench/interaction-card'
+import { ResumeReview } from '@/components/workbench/resume-review'
 import {
   DiffPanel,
   JobSpecPanel,
@@ -62,20 +77,40 @@ export interface WorkbenchViewProps {
   runId: string
   client: AgentApiClient
   onBack: () => void
+  backLabel?: string
   /** Escape hatch when a question cannot be answered here. */
   onStartNew: () => void
+  /** Reports observed status changes so run history can reflect backend state. */
+  onRunStatusChange?: (runId: string, status: string) => void
+  onUnsavedChange?: (dirty: boolean) => void
+  styleOptions?: Array<{ id: string; label: string }>
 }
 
 export function WorkbenchView({
   runId,
   client,
   onBack,
+  backLabel = '返回运行记录',
   onStartNew,
+  onRunStatusChange,
+  onUnsavedChange,
+  styleOptions,
 }: WorkbenchViewProps) {
-  const { state, stop } = useRunStream(runId, client)
-  const [telemetryOpen, setTelemetryOpen] = useState(false)
+  const { state, stop, reconnect } = useRunStream(runId, client)
+  const [narrow, setNarrow] = useState(false)
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 1023px)')
+    const update = () => setNarrow(query.matches)
+    update()
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [])
   const [answerSubmitting, setAnswerSubmitting] = useState(false)
   const [answerError, setAnswerError] = useState<string | null>(null)
+
+  useEffect(() => {
+    onRunStatusChange?.(runId, state.status)
+  }, [onRunStatusChange, runId, state.status])
 
   const statusMeta = STATUS_META[state.status] ?? STATUS_META.idle
   const runningStage = state.stages.find((stage) => stage.state === 'running')
@@ -85,7 +120,8 @@ export function WorkbenchView({
   async function handleAnswer(payload: AnswerPayload) {
     setAnswerSubmitting(true)
     setAnswerError(null)
-    const response = await client.answerRun(runId, payload)
+    const { files, ...answer } = payload
+    const response = await client.answerRun(runId, answer, files)
     if (response.kind === 'error') {
       setAnswerError(
         response.error.code === 'stale_interaction'
@@ -99,33 +135,34 @@ export function WorkbenchView({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <header className="flex items-center gap-3 border-border border-b px-6 py-4">
-        <button
+    <div
+      data-ui-source="deerflow/workspace/chat-box"
+      className="relative flex min-h-0 w-full flex-1 flex-col overflow-hidden"
+    >
+      <div className="flex h-10 shrink-0 items-center gap-2 px-4">
+        <Button
+          variant="ghost"
+          size="icon"
           type="button"
           onClick={onBack}
-          aria-label="返回运行记录"
-          className="text-foreground-muted hover:text-foreground-strong hover:bg-[var(--overlay-hover)] flex size-8 items-center justify-center rounded-full transition-colors"
+          aria-label={backLabel}
+          className="shrink-0"
         >
           <ArrowLeft size={17} />
-        </button>
-        <h1 className="text-foreground-strong min-w-0 flex-1 truncate text-[15px] font-semibold">
-          运行{' '}
-          <span className="text-foreground-muted font-normal">{runId}</span>
-        </h1>
+        </Button>
+        <h1 className="sr-only">定制工作台</h1>
+        <span className="min-w-0 flex-1 truncate text-sm">
+          <span
+            title={runId}
+            className="text-foreground-muted font-mono text-xs font-normal"
+          >
+            {runId.slice(0, 8)}
+          </span>
+        </span>
         <StatusBadge tone={statusMeta.tone} dot>
           {statusMeta.label}
         </StatusBadge>
-        <button
-          type="button"
-          onClick={() => setTelemetryOpen((open) => !open)}
-          aria-expanded={telemetryOpen}
-          aria-label="遥测"
-          className="text-foreground-muted hover:text-foreground-strong hover:bg-[var(--overlay-hover)] flex size-8 items-center justify-center rounded-full transition-colors"
-        >
-          <Gauge size={17} />
-        </button>
-      </header>
+      </div>
 
       {/* Stage changes are announced for assistive tech; never rely on color
           or a spinner alone. */}
@@ -143,157 +180,266 @@ export function WorkbenchView({
                   : ''}
       </p>
 
-      {telemetryOpen ? (
-        <div className="border-border bg-background border-b px-6 py-4">
-          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-            {(
-              [
-                ['模型调用', String(state.telemetry.modelCalls)],
-                ['Repair', String(state.telemetry.repairAttempts)],
-                ['传输重试', String(state.telemetry.transportAttempts)],
-                [
-                  '输入 token',
-                  state.telemetry.inputTokens?.toLocaleString() ?? '—',
-                ],
-                [
-                  '输出 token',
-                  state.telemetry.outputTokens?.toLocaleString() ?? '—',
-                ],
-              ] as const
-            ).map(([label, value]) => (
-              <div key={label}>
-                <dt className="text-foreground-muted text-xs">{label}</dt>
-                <dd className="text-foreground-strong mt-1 font-mono text-sm tabular-nums">
-                  {value}
-                </dd>
-              </div>
-            ))}
-          </dl>
-          <p className="text-foreground-subtle mt-3 text-xs leading-relaxed">
-            遥测只包含调用次数、token 与耗时等安全聚合，不含
-            JD、简历或模型原文。
-          </p>
-        </div>
-      ) : null}
-
-      <div className="flex min-h-0 flex-1 gap-4 px-4 py-4">
-        <aside className="w-[200px] shrink-0">
-          <StageTimeline
-            stages={state.stages}
-            needsInput={state.status === 'needs_input'}
+      {result && state.status === 'completed' ? (
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-background">
+          <ResumeReview
+            key={runId}
+            runId={runId}
+            client={client}
+            result={result}
+            onDirtyChange={onUnsavedChange}
+            styleOptions={styleOptions}
           />
-        </aside>
-
-        <section className="min-w-0 flex-1 overflow-y-auto">
-          <div className="flex flex-col gap-4">
-            {pending ? (
-              // `key` is load-bearing: without it React reuses the same
-              // InteractionCard instance for the next question, so the answer
-              // text, the multi-select state, and — worst — the idempotency
-              // key from the previous question all survive into the new one.
-              // The backend then sees an old key with new content and answers
-              // 409 forever.
-              <InteractionCard
-                key={pending.id}
-                request={pending}
-                submitting={answerSubmitting}
-                answerError={answerError}
-                onSubmit={handleAnswer}
-                onStartNew={onStartNew}
-              />
-            ) : null}
-
-            {state.status === 'lost' ? (
-              <div className="bg-background shadow-md rounded-md p-6">
-                <h2 className="text-foreground-strong text-[15px] font-semibold">
-                  服务已重启，运行记录丢失
-                </h2>
-                <p className="text-foreground-muted mt-2 text-sm leading-relaxed">
-                  后端使用内存存储，重启后运行本身会丢失。你输入的文本已经保留下来了
-                  ——
-                  回到新建页就能看到，重新发起即可（带过的文件需要重新添加）。
-                </p>
-                <button
-                  type="button"
-                  onClick={onStartNew}
-                  className="bg-primary text-primary-foreground mt-4 rounded-xs px-4 py-2 text-sm font-medium transition-colors hover:bg-primary-strong"
+          <details className="border-t p-4">
+            <summary className="cursor-pointer text-sm font-medium">
+              来源与运行诊断
+            </summary>
+            <div className="mt-4 flex flex-col gap-4">
+              <section className="rounded-lg border bg-background p-4">
+                <h2 className="text-xs font-semibold">处理进度</h2>
+                <div className="mt-3">
+                  <StageTimeline stages={state.stages} needsInput={false} />
+                </div>
+              </section>
+              {result.warnings.length > 0 ? (
+                <section
+                  aria-label="本次运行提示"
+                  className="rounded-lg border bg-background p-4"
                 >
-                  用保留的内容重新发起
-                </button>
+                  <h2 className="text-xs font-semibold">本次运行提示</h2>
+                  <ul className="mt-2 list-inside list-disc text-sm leading-relaxed text-foreground-muted">
+                    {result.warnings.map((warning) => (
+                      <li key={warning}>
+                        {warning.startsWith('Offline provider:')
+                          ? '离线演示结果：本次没有调用模型，简历正文未改写。'
+                          : warning}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ) : null}
+              <div className="grid gap-4 xl:grid-cols-2">
+                <div className="flex flex-col gap-4">
+                  <JobSpecPanel jobSpec={result.jobSpec} />
+                  <MatchPanel
+                    match={result.matchReport}
+                    evidence={result.sourceEvidence}
+                  />
+                </div>
+                <div className="flex flex-col gap-4">
+                  <DiffPanel diff={result.diff} />
+                  <QualityPanel quality={result.quality} />
+                </div>
               </div>
-            ) : null}
-
-            {state.status === 'failed' ? (
-              <div
-                role="alert"
-                className="bg-background shadow-md rounded-md p-6"
-              >
-                <h2 className="text-foreground-strong text-[15px] font-semibold">
-                  运行失败
-                </h2>
-                {state.error ? (
-                  <p className="text-foreground-muted mt-2 text-sm leading-relaxed">
-                    <code className="text-error-emphasis font-mono text-xs">
-                      {state.error.code}
-                    </code>
-                    {'　'}
-                    {state.error.message}
-                  </p>
-                ) : null}
-                <p className="text-foreground-muted mt-3 text-xs leading-relaxed">
-                  模型偶尔会产出不符合约定的结构，重跑一次通常就能通过。输入内容已经保留。
+              <section className="rounded-lg border bg-background p-4">
+                <h2 className="text-xs font-semibold">运行统计</h2>
+                <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-5">
+                  {(
+                    [
+                      ['模型调用', String(state.telemetry.modelCalls)],
+                      ['结构修复', String(state.telemetry.repairAttempts)],
+                      ['传输重试', String(state.telemetry.transportAttempts)],
+                      [
+                        '输入 token',
+                        state.telemetry.inputTokens?.toLocaleString() ?? '—',
+                      ],
+                      [
+                        '输出 token',
+                        state.telemetry.outputTokens?.toLocaleString() ?? '—',
+                      ],
+                    ] as const
+                  ).map(([label, value]) => (
+                    <div key={label}>
+                      <dt className="text-xs text-muted-foreground">{label}</dt>
+                      <dd className="mt-1 font-mono text-sm tabular-nums text-foreground-strong">
+                        {value}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+                <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+                  统计不包含 JD、简历正文或模型原文。
                 </p>
-                <button
-                  type="button"
-                  onClick={onStartNew}
-                  className="bg-primary text-primary-foreground mt-4 rounded-xs px-4 py-2 text-sm font-medium transition-colors hover:bg-primary-strong"
+              </section>
+            </div>
+          </details>
+        </div>
+      ) : (
+        <div className="flex min-h-0 flex-1">
+          <ResizablePanelGroup
+            orientation={narrow ? 'vertical' : 'horizontal'}
+            className="h-full items-stretch overflow-hidden bg-background"
+            style={{ minHeight: narrow ? 1100 : 0 }}
+          >
+            <ResizablePanel id="evidence" defaultSize="35%" minSize="25%">
+              <section className="flex h-full flex-col overflow-y-auto">
+                <details
+                  open={state.status !== 'completed'}
+                  className="border-b bg-background"
                 >
-                  用同一份材料重试
-                </button>
+                  <summary className="flex h-[52px] cursor-pointer items-center border-b px-4 text-sm font-semibold">
+                    处理进度
+                  </summary>
+                  <StageTimeline
+                    stages={state.stages}
+                    needsInput={state.status === 'needs_input'}
+                  />
+                </details>
+
+                <div className="flex flex-col gap-4 p-4">
+                  {pending ? (
+                    // `key` is load-bearing: without it React reuses the same
+                    // InteractionCard instance for the next question, so the answer
+                    // text, the multi-select state, and — worst — the idempotency
+                    // key from the previous question all survive into the new one.
+                    // The backend then sees an old key with new content and answers
+                    // 409 forever.
+                    <InteractionCard
+                      key={pending.id}
+                      request={pending}
+                      submitting={answerSubmitting}
+                      answerError={answerError}
+                      onSubmit={handleAnswer}
+                      onStartNew={onStartNew}
+                    />
+                  ) : null}
+
+                  {state.status === 'lost' ? (
+                    <div className="rounded-lg border bg-background p-4">
+                      <h2 className="text-foreground-strong text-[15px] font-semibold">
+                        未找到这条运行记录
+                      </h2>
+                      <p className="text-foreground-muted mt-2 text-sm leading-relaxed">
+                        这可能是服务或账号已切换、记录过期，或记录已被删除。你可以回到新建页检查当前会话保留的输入并重新发起；页面刷新后，已选附件需要重新选择。
+                      </p>
+                      <Button
+                        type="button"
+                        onClick={onStartNew}
+                        className="mt-4"
+                      >
+                        返回新建页检查材料
+                      </Button>
+                    </div>
+                  ) : null}
+
+                  {state.status === 'failed' ? (
+                    <div
+                      role="alert"
+                      className="rounded-lg border bg-background p-4"
+                    >
+                      <h2 className="text-foreground-strong text-[15px] font-semibold">
+                        运行失败
+                      </h2>
+                      {state.error ? (
+                        <p className="text-foreground-muted mt-2 text-sm leading-relaxed">
+                          <code className="text-error-emphasis font-mono text-xs">
+                            {state.error.code}
+                          </code>
+                          {'　'}
+                          {state.error.message}
+                        </p>
+                      ) : null}
+                      <p className="text-foreground-muted mt-3 text-xs leading-relaxed">
+                        你可以返回新建页检查输入后再试；再次运行仍可能遇到同样的问题。
+                      </p>
+                      <Button
+                        type="button"
+                        onClick={onStartNew}
+                        className="mt-4"
+                      >
+                        返回新建页检查材料
+                      </Button>
+                    </div>
+                  ) : null}
+
+                  {result ? (
+                    <>
+                      {result.warnings.length > 0 ? (
+                        <section
+                          aria-label="本次运行提示"
+                          className="rounded-lg border bg-background p-4"
+                        >
+                          <h2 className="text-foreground-strong text-sm font-medium">
+                            本次运行提示
+                          </h2>
+                          <ul className="text-foreground-muted mt-2 list-inside list-disc text-sm leading-relaxed">
+                            {result.warnings.map((warning) => (
+                              <li key={warning}>
+                                {warning.startsWith('Offline provider:')
+                                  ? '离线演示结果：本次没有调用模型，简历正文未改写。'
+                                  : warning}
+                              </li>
+                            ))}
+                          </ul>
+                        </section>
+                      ) : null}
+                      <JobSpecPanel jobSpec={result.jobSpec} />
+                      <MatchPanel
+                        match={result.matchReport}
+                        evidence={result.sourceEvidence}
+                      />
+                      <DiffPanel diff={result.diff} />
+                      <QualityPanel quality={result.quality} />
+                    </>
+                  ) : (
+                    <StageSkeleton
+                      label={
+                        state.status === 'needs_input'
+                          ? '回答后继续执行'
+                          : runningStage
+                            ? (STAGE_LABELS[runningStage.stage] ?? '执行中')
+                            : state.status === 'running'
+                              ? '等待后端开始'
+                              : '暂无内容'
+                      }
+                    />
+                  )}
+
+                  {stop?.reason === 'unreachable' ? (
+                    <div
+                      role="alert"
+                      className="rounded-lg border bg-background p-4"
+                    >
+                      <h2 className="text-foreground-strong text-[15px] font-semibold">
+                        与后端的连接已断开
+                      </h2>
+                      <p className="text-foreground-muted mt-2 text-sm leading-relaxed">
+                        运行可能仍在后端执行，只是当前无法查询。重新连接不会重复创建任务。
+                      </p>
+                      <Button
+                        className="mt-3"
+                        variant="outline"
+                        onClick={reconnect}
+                      >
+                        <RefreshCw size={14} />
+                        重新连接
+                      </Button>
+                    </div>
+                  ) : null}
+                </div>
+              </section>
+            </ResizablePanel>
+
+            <ResizableHandle withHandle aria-label="调整依据和简历面板宽度" />
+            <ResizablePanel id="resume" defaultSize="65%" minSize="30%">
+              <div className="flex h-full min-h-0 flex-col">
+                {result ? (
+                  <ResumeReview
+                    key={runId}
+                    runId={runId}
+                    client={client}
+                    result={result}
+                    onDirtyChange={onUnsavedChange}
+                    styleOptions={styleOptions}
+                  />
+                ) : (
+                  <ArtifactPane variants={[]} />
+                )}
               </div>
-            ) : null}
-
-            {result ? (
-              <>
-                <JobSpecPanel jobSpec={result.jobSpec} />
-                <MatchPanel match={result.matchReport} />
-                <DiffPanel diff={result.diff} />
-                <QualityPanel quality={result.quality} />
-              </>
-            ) : (
-              <StageSkeleton
-                label={
-                  state.status === 'needs_input'
-                    ? '回答后继续执行'
-                    : runningStage
-                      ? (STAGE_LABELS[runningStage.stage] ?? '执行中')
-                      : state.status === 'running'
-                        ? '等待后端开始'
-                        : '暂无内容'
-                }
-              />
-            )}
-
-            {stop?.reason === 'unreachable' ? (
-              <div
-                role="alert"
-                className="bg-background shadow-md rounded-md p-6"
-              >
-                <h2 className="text-foreground-strong text-[15px] font-semibold">
-                  与后端的连接已断开
-                </h2>
-                <p className="text-foreground-muted mt-2 text-sm leading-relaxed">
-                  运行可能仍在后端执行，只是当前无法查询。刷新页面可以重新连接。
-                </p>
-              </div>
-            ) : null}
-          </div>
-        </section>
-
-        <aside className="flex w-[340px] shrink-0 flex-col overflow-y-auto">
-          <ArtifactPane variants={result?.variants ?? []} />
-        </aside>
-      </div>
+            </ResizablePanel>
+          </ResizablePanelGroup>
+        </div>
+      )}
     </div>
   )
 }

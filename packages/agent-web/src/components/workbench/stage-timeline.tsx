@@ -1,6 +1,8 @@
 /**
  * MIT License
  *
+ * Copyright (c) 2025 ShadcnStore
+ *
  * Copyright (c) 2023–Present PPResume (https://ppresume.com)
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -21,6 +23,10 @@
  * FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
  * IN THE SOFTWARE.
  */
+
+// Page composition adapted from ShadcnStore app/(dashboard)/mail/components/nav.tsx.
+// Pinned commit: 866423741fa4b62d5e9427603cb2174aedf00f80 (MIT).
+// Existing Career Agent controllers and visible actions remain authoritative.
 
 'use client'
 
@@ -55,48 +61,58 @@ export interface StageTimelineProps {
 
 export function StageTimeline({ stages, needsInput }: StageTimelineProps) {
   return (
-    <ol className="flex flex-col gap-1">
-      {stages.map((stage) => {
+    <ol data-ui-source="shadcnstore/mail/nav" className="grid gap-1 px-2 py-2">
+      {stages.map((stage, index) => {
         const isRunning = stage.state === 'running'
         const isDone = stage.state === 'done'
         return (
-          <li key={stage.stage}>
+          <li
+            key={stage.stage}
+            className={cx(
+              'rounded-md px-3 py-2 transition-colors',
+              isRunning
+                ? 'bg-secondary text-secondary-foreground'
+                : 'text-muted-foreground'
+            )}
+          >
             <div
               className={cx(
-                'flex items-center gap-3 rounded-xs px-3 py-3 text-sm transition-colors',
+                'flex items-center gap-2 text-sm',
                 isRunning
-                  ? 'bg-secondary-subtle text-foreground-strong'
+                  ? 'text-foreground font-medium'
                   : isDone
-                    ? 'text-foreground-strong'
+                    ? 'text-foreground-muted'
                     : 'text-foreground-subtle'
               )}
               aria-current={isRunning ? 'step' : undefined}
             >
               <span
                 className={cx(
-                  'flex size-5 shrink-0 items-center justify-center rounded-full',
+                  'flex size-4 shrink-0 items-center justify-center font-mono text-[9px]',
                   isDone
-                    ? 'bg-success text-success-foreground'
+                    ? 'text-success-emphasis'
                     : isRunning
-                      ? 'bg-secondary-emphasis text-primary-foreground'
-                      : 'bg-[var(--overlay-active)] text-foreground-subtle'
+                      ? 'text-foreground'
+                      : 'text-foreground-subtle'
                 )}
               >
                 {isDone ? (
-                  <Check size={12} strokeWidth={3} />
+                  <Check size={12} strokeWidth={2.4} />
                 ) : isRunning ? (
                   <LoaderCircle
                     size={12}
                     className="animate-spin"
                     aria-hidden="true"
                   />
-                ) : null}
+                ) : (
+                  String(index + 1).padStart(2, '0')
+                )}
               </span>
               <span className="min-w-0 flex-1">
                 {STAGE_LABELS[stage.stage] ?? stage.stage}
               </span>
               {isDone && stage.durationMs !== undefined ? (
-                <span className="text-foreground-subtle text-xs tabular-nums">
+                <span className="text-foreground-subtle font-mono text-[10px] tabular-nums">
                   {formatDuration(stage.durationMs)}
                 </span>
               ) : null}
@@ -105,9 +121,9 @@ export function StageTimeline({ stages, needsInput }: StageTimelineProps) {
         )
       })}
       {needsInput ? (
-        <li>
-          <div className="bg-warning-subtle text-warning-emphasis flex items-center gap-3 rounded-xs px-3 py-3 text-sm font-medium">
-            <span className="bg-warning-emphasis size-2 rounded-full" />
+        <li className="rounded-md bg-muted px-3 py-2">
+          <div className="text-foreground flex items-center gap-2 text-sm font-medium">
+            <span className="bg-warning-emphasis size-1.5" />
             等待你的回答
           </div>
         </li>

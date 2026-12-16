@@ -178,6 +178,16 @@ function questionAgent(): ResumeTailoringAgent {
   return new ResumeTailoringAgent(llm)
 }
 
+async function pendingInteractionId(
+  service: ResumeAgentRunService,
+  runId: string
+): Promise<string> {
+  const run = await service.get(runId)
+  const id = run?.interactions?.[0]?.id
+  if (!id) throw new Error(`Run ${runId} is not waiting for input`)
+  return id
+}
+
 function countingFailAgent(calls: { count: number }): ResumeTailoringAgent {
   const llm: LlmClient = {
     async completeJson() {
@@ -203,6 +213,12 @@ class LostAcknowledgementStore implements DurableRunStore {
 
   compareAndSet(run: StoredResumeAgentRun): Promise<boolean> {
     return this.delegate.compareAndSet(run)
+  }
+
+  deleteTerminalRun(
+    id: string
+  ): ReturnType<DurableRunStore['deleteTerminalRun']> {
+    return this.delegate.deleteTerminalRun(id)
   }
 
   createWithTask(run: StoredResumeAgentRun, task: RunTask): Promise<boolean> {
@@ -377,6 +393,164 @@ afterEach(async () => {
 })
 
 describe('SqliteRunStore', () => {
+  it('deletes terminal Runs only after durable tasks settle and prevents stale writes', async () => {
+    const databasePath = await temporaryDatabasePath()
+    const store = await openStore(databasePath)
+    const runId = 'run-delete-terminal'
+    const privateMarker = 'private-resume-delete-marker'
+    const original = storedRun(runId)
+    const waitingRun = {
+      ...storedRun('run-delete-waiting'),
+      snapshot: {
+        ...storedRun('run-delete-waiting').snapshot,
+        status: 'needs_input' as const,
+      },
+    }
+    expect(await store.create(waitingRun)).toBe(true)
+    expect(await store.deleteTerminalRun(waitingRun.snapshot.id)).toBe(
+      'not_deletable'
+    )
+    expect(await store.get(waitingRun.snapshot.id)).toBeDefined()
+
+    const terminal = {
+      ...original,
+      snapshot: { ...original.snapshot, status: 'completed' as const },
+      request: {
+        jobDescription: 'Synthetic job description for deletion testing.',
+        candidate: {
+          resume: {
+            content: { basics: { name: privateMarker } },
+          },
+        },
+      },
+      versions: [
+        {
+          id: 'version-delete-marker',
+          kind: 'user',
+          title: privateMarker,
+          yaml: privateMarker,
+          resume: { content: { basics: { name: privateMarker } } },
+          variants: [],
+          diff: {
+            changes: [],
+            counts: { added: 0, removed: 0, changed: 0, reordered: 0 },
+          },
+          createdAt: '2026-09-16T12:00:00.000Z',
+          requestKey: 'version-request-key',
+          fingerprint: 'version-fingerprint',
+        },
+      ] as NonNullable<StoredResumeAgentRun['versions']>,
+    }
+
+    expect(await store.createWithTask(terminal, runTask(runId))).toBe(true)
+    expect(await store.deleteTerminalRun(runId)).toBe('not_deletable')
+
+    const claimed = await store.claimNextTask({
+      workerId: 'delete-test-worker',
+      now: new Date('2026-09-16T12:00:01.000Z'),
+      leaseDurationMs: 30_000,
+    })
+    if (!claimed) throw new Error('Expected the durable task claim')
+    expect(claimed).toMatchObject({ runId })
+    expect(await store.deleteTerminalRun(runId)).toBe('not_deletable')
+    expect(
+      await store.acknowledgeTask(
+        claimed.id,
+        claimed.leaseOwner,
+        claimed.attempt
+      )
+    ).toBe(true)
+
+    expect(await store.deleteTerminalRun(runId)).toBe('deleted')
+    expect(await store.get(runId)).toBeUndefined()
+    expect(await store.compareAndSet(terminal)).toBe(false)
+    expect(await store.create(terminal)).toBe(false)
+    expect(
+      await store.createWithTask(terminal, runTask(runId, 'stale-task-replay'))
+    ).toBe(false)
+
+    store.close()
+    const { DatabaseSync } = await import('node:sqlite')
+    const database = new DatabaseSync(databasePath)
+    try {
+      expect(
+        database
+          .prepare('SELECT id FROM resume_agent_runs WHERE id = ?')
+          .get(runId)
+      ).toBeUndefined()
+      expect(
+        database
+          .prepare('SELECT id FROM resume_agent_tasks WHERE run_id = ?')
+          .get(runId)
+      ).toBeUndefined()
+      expect(
+        database
+          .prepare(
+            'SELECT run_id FROM resume_agent_deleted_runs WHERE run_id = ?'
+          )
+          .get(runId)
+      ).toEqual({ run_id: runId })
+      expect(
+        database
+          .prepare('SELECT 1 FROM resume_agent_runs WHERE record_json LIKE ?')
+          .get(`%${privateMarker}%`)
+      ).toBeUndefined()
+    } finally {
+      database.close()
+    }
+
+    const reopened = await openStore(databasePath)
+    expect(await reopened.get(runId)).toBeUndefined()
+  })
+
+  it('migrates schema v2 databases to add Run deletion tombstones', async () => {
+    const databasePath = await temporaryDatabasePath()
+    const { DatabaseSync } = await import('node:sqlite')
+    const database = new DatabaseSync(databasePath)
+    database.exec(`
+      CREATE TABLE resume_agent_runs (
+        id TEXT PRIMARY KEY,
+        revision INTEGER NOT NULL CHECK (revision >= 0),
+        record_json TEXT NOT NULL CHECK (json_valid(record_json))
+      ) STRICT;
+      CREATE TABLE resume_agent_tasks (
+        id TEXT PRIMARY KEY,
+        run_id TEXT NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('prepare', 'complete')),
+        created_at INTEGER NOT NULL,
+        available_at INTEGER NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+        lease_owner TEXT,
+        lease_expires_at INTEGER,
+        FOREIGN KEY (run_id) REFERENCES resume_agent_runs(id) ON DELETE CASCADE,
+        CHECK (
+          (lease_owner IS NULL AND lease_expires_at IS NULL) OR
+          (lease_owner IS NOT NULL AND lease_expires_at IS NOT NULL)
+        )
+      ) STRICT;
+      PRAGMA user_version = 2;
+    `)
+    database.close()
+
+    const store = await openStore(databasePath)
+    const migrated = new DatabaseSync(databasePath)
+    try {
+      expect(migrated.prepare('PRAGMA user_version').get()).toMatchObject({
+        user_version: 3,
+      })
+      expect(
+        migrated
+          .prepare(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'resume_agent_deleted_runs'"
+          )
+          .get()
+      ).toEqual({ name: 'resume_agent_deleted_runs' })
+    } finally {
+      migrated.close()
+      store.close()
+    }
+  })
+
   it('migrates schema v1 to the outbox schema without losing runs', async () => {
     const databasePath = await temporaryDatabasePath()
     const { DatabaseSync } = await import('node:sqlite')
@@ -409,7 +583,7 @@ describe('SqliteRunStore', () => {
     try {
       expect(
         migratedDatabase.prepare('PRAGMA user_version').get()
-      ).toMatchObject({ user_version: 2 })
+      ).toMatchObject({ user_version: 3 })
       expect(
         migratedDatabase
           .prepare(
@@ -1306,7 +1480,10 @@ describe('SqliteRunStore', () => {
     )
 
     const accepted = await originalService.answer('run-recover-answer', {
-      interactionId: 'candidate-normalization:1',
+      interactionId: await pendingInteractionId(
+        originalService,
+        'run-recover-answer'
+      ),
       idempotencyKey: 'durable-answer-1',
       value: 'Grace Hopper',
     })
@@ -2422,7 +2599,10 @@ describe('SqliteRunStore', () => {
       (await originalService.get('run-retryable-completion'))?.status
     ).toBe('needs_input')
     await originalService.answer('run-retryable-completion', {
-      interactionId: 'candidate-normalization:1',
+      interactionId: await pendingInteractionId(
+        originalService,
+        'run-retryable-completion'
+      ),
       idempotencyKey: 'retryable-completion-answer',
       value: 'Grace Hopper',
     })
@@ -2980,7 +3160,7 @@ describe('SqliteRunStore', () => {
     expect(modelCalls.count).toBe(0)
     expect(await recoveryService.get('run-paused-stale-task')).toMatchObject({
       status: 'needs_input',
-      interactions: [{ id: 'candidate-normalization:1' }],
+      interactions: [{ id: expect.stringMatching(/^question:[0-9a-f]{12}$/) }],
     })
     expect(await recoveryService.recoverPendingTasks()).toBe(0)
   })

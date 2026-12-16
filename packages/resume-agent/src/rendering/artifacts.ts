@@ -22,11 +22,6 @@
  * IN THE SOFTWARE.
  */
 
-import { execFile } from 'node:child_process'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import path from 'node:path'
-import { promisify } from 'node:util'
 import {
   DEFAULT_SECTIONS_ORDER,
   getOptionTranslation,
@@ -46,9 +41,8 @@ import type {
   StylePresetID,
 } from '@/contracts'
 import { renderOdtDocument } from '@/rendering/odt'
+import { DefaultPdfCompiler as IsolatedPdfCompiler } from '@/rendering/pdf-compiler'
 import { applyStylePreset } from '@/rendering/styles'
-
-const execFileAsync = promisify(execFile)
 
 const MEDIA_TYPES: Record<OutputFormat, string> = {
   yaml: 'application/yaml',
@@ -496,47 +490,9 @@ function resumeToDocx(resume: Resume): Promise<Buffer> {
   return Packer.toBuffer(document)
 }
 
-export class DefaultPdfCompiler implements PdfCompiler {
-  async compile(latex: string, timeoutMs: number): Promise<Buffer> {
-    const workdir = await mkdtemp(path.join(tmpdir(), 'yamlresume-agent-'))
-    const texPath = path.join(workdir, 'resume.tex')
-    const pdfPath = path.join(workdir, 'resume.pdf')
-
-    try {
-      await writeFile(texPath, latex)
-      let lastError: unknown
-      for (const compiler of ['xelatex', 'tectonic']) {
-        try {
-          const args =
-            compiler === 'xelatex'
-              ? [
-                  '-halt-on-error',
-                  '-interaction=nonstopmode',
-                  '-no-shell-escape',
-                  '-output-directory',
-                  workdir,
-                  texPath,
-                ]
-              : ['--outdir', workdir, texPath]
-          await execFileAsync(compiler, args, {
-            cwd: workdir,
-            timeout: timeoutMs,
-            maxBuffer: 4 * 1024 * 1024,
-          })
-          return await readFile(pdfPath)
-        } catch (error) {
-          lastError = error
-          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') break
-        }
-      }
-      throw new Error(
-        `No usable LaTeX compiler was available: ${lastError instanceof Error ? lastError.message : String(lastError)}`
-      )
-    } finally {
-      await rm(workdir, { force: true, recursive: true })
-    }
-  }
-}
+export class DefaultPdfCompiler
+  extends IsolatedPdfCompiler
+  implements PdfCompiler {}
 
 function textArtifact(
   format: OutputFormat,

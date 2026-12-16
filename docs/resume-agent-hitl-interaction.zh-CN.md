@@ -128,6 +128,17 @@ queued
 
 选择控件提供 2–5 个建议项，并显式声明是否允许自定义输入。前端按协议渲染，不解析问题文本来猜控件。
 
+**ID 稳定性（RA-033，2026-11-12）：** 多材料冲突使用
+`conflict:<path>:<signature>`；冲突落在带标识的条目上时改用
+`conflict:e:<section>.<rest>:<signature>`——路径里的条目下标被去掉，标识键进入签名，
+因此条目重排后同一冲突仍得到同一个 id。非条目字段的模型问题使用
+`question:<hash>`（由字段、规范化后的 prompt 与控件/选项集派生），条目字段的模型问题使用
+`question:e:<hash>`（按条目标识键派生，条目换下标后 id 不变）。这些 id 在同一
+材料集重新 ingest 时可复用 checkpoint 里的裁决；条目级冲突与条目级模型问题还能在条目换位置后
+把答案写到当前下标。给条目问题选作用域时优先避开被提问的字段；标识键重复时改用完整键集，
+唯一标识键被提问时改用其余事实的内容指纹。标识键缺失且没有其他事实可用时退回普通 `question:`；
+重复/非法生产者 ID 回退为 `candidate-normalization:<n>`，只用于展示，不参与裁决复用。
+
 首期精度边界是刻意收窄的：`date` 和 `date_range` 只接受真实存在的
 `YYYY-MM-DD`，从而使范围比较和校验确定。YAMLResume 本身还能表示年份、月份
 或其他可解析日期，但本协议尚未定义精度字段；只有年份/月度证据时应使用文本
@@ -155,7 +166,7 @@ queued
 
 ```json
 {
-  "interactionId": "candidate-normalization:1",
+  "interactionId": "question:3f2a9c1d7b40",
   "idempotencyKey": "client-generated-stable-key",
   "value": "Ada Lovelace"
 }

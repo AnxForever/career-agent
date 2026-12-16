@@ -28,7 +28,7 @@ import { z } from 'zod'
 import type { LlmAdapter, Message } from './contracts'
 import { AgentError } from './errors'
 import { createScriptedAdapter, final, toolStep } from './llm/scripted'
-import type { AgentEvent } from './loop'
+import type { AgentCheckpointState, AgentEvent } from './loop'
 import { runAgent } from './loop'
 import { ToolRegistry } from './tools'
 import { calculateTool } from './tools/builtin'
@@ -207,5 +207,189 @@ describe('runAgent', () => {
       content: 'from history',
     })
     expect(result.messages.at(-1)).toEqual({ role: 'assistant', content: 'ok' })
+  })
+})
+
+describe('runAgent resume', () => {
+  it('runs only the tool calls that have no observation yet', async () => {
+    const counter: Record<string, number> = {}
+    const tools = new ToolRegistry().register({
+      name: 'do',
+      description: 'Counts executions.',
+      parameters: z.object({ key: z.string() }),
+      execute: ({ key }) => {
+        counter[key] = (counter[key] ?? 0) + 1
+        return `${key}:${counter[key]}`
+      },
+    })
+    const llm = createScriptedAdapter([
+      (request) => ({
+        kind: 'final',
+        content: request.messages
+          .filter((message) => message.role === 'tool')
+          .map((message) => message.content)
+          .join(','),
+      }),
+    ])
+    const resume = {
+      messages: [
+        { role: 'user', content: '做两次' },
+        {
+          role: 'assistant',
+          content: '',
+          toolCalls: [
+            { id: 'call_1', name: 'do', arguments: '{"key":"a"}' },
+            { id: 'call_2', name: 'do', arguments: '{"key":"b"}' },
+          ],
+        },
+        {
+          role: 'tool',
+          toolCallId: 'call_1',
+          name: 'do',
+          content: 'a:1',
+        },
+      ] satisfies Message[],
+      steps: 1,
+      toolCalls: 1,
+    }
+
+    const result = await runAgent('做两次', { llm, tools, resume })
+
+    // `a` was already recorded before the restart; only `b` runs again.
+    expect(counter).toEqual({ b: 1 })
+    expect(result.reason).toBe('completed')
+    expect(result.reply).toBe('a:1,b:1')
+    expect(result.steps).toBe(2)
+    expect(result.toolCalls).toBe(2)
+  })
+
+  it('does not spend a model call when the transcript already ends in an answer', async () => {
+    const llm = createScriptedAdapter([])
+
+    const result = await runAgent('ignored', {
+      llm,
+      tools: registryWithCalculate(),
+      resume: {
+        messages: [
+          { role: 'user', content: '算一下' },
+          { role: 'assistant', content: '20' },
+        ],
+        steps: 2,
+        toolCalls: 0,
+      },
+    })
+
+    expect(result.reason).toBe('completed')
+    expect(result.reply).toBe('20')
+    expect(llm.requests).toHaveLength(0)
+  })
+
+  it('treats the restored counters as already spent budget', async () => {
+    const llm = createScriptedAdapter([])
+
+    const result = await runAgent('算一下', {
+      llm,
+      tools: registryWithCalculate(),
+      maxSteps: 2,
+      resume: {
+        messages: [{ role: 'user', content: '算一下' }],
+        steps: 2,
+        toolCalls: 0,
+      },
+    })
+
+    expect(result.reason).toBe('step_budget')
+    expect(llm.requests).toHaveLength(0)
+  })
+
+  it('stops before a pending call that would exceed the tool budget', async () => {
+    const counter: Record<string, number> = {}
+    const tools = new ToolRegistry().register({
+      name: 'do',
+      description: 'Counts executions.',
+      parameters: z.object({ key: z.string() }),
+      execute: ({ key }) => {
+        counter[key] = (counter[key] ?? 0) + 1
+        return key
+      },
+    })
+
+    const result = await runAgent('做一次', {
+      llm: createScriptedAdapter([]),
+      tools,
+      maxToolCalls: 1,
+      resume: {
+        messages: [
+          { role: 'user', content: '做一次' },
+          {
+            role: 'assistant',
+            content: '',
+            toolCalls: [{ id: 'call_1', name: 'do', arguments: '{"key":"a"}' }],
+          },
+        ],
+        steps: 1,
+        toolCalls: 1,
+      },
+    })
+
+    expect(result.reason).toBe('tool_budget')
+    expect(counter).toEqual({})
+  })
+
+  it('refuses to settle a pending call after cancellation', async () => {
+    const counter: Record<string, number> = {}
+    const tools = new ToolRegistry().register({
+      name: 'do',
+      description: 'Counts executions.',
+      parameters: z.object({ key: z.string() }),
+      execute: ({ key }) => {
+        counter[key] = (counter[key] ?? 0) + 1
+        return key
+      },
+    })
+    const controller = new AbortController()
+    controller.abort()
+
+    await expect(
+      runAgent('做一次', {
+        llm: createScriptedAdapter([]),
+        tools,
+        signal: controller.signal,
+        resume: {
+          messages: [
+            { role: 'user', content: '做一次' },
+            {
+              role: 'assistant',
+              content: '',
+              toolCalls: [
+                { id: 'call_1', name: 'do', arguments: '{"key":"a"}' },
+              ],
+            },
+          ],
+          steps: 1,
+          toolCalls: 0,
+        },
+      })
+    ).rejects.toMatchObject({ code: 'cancelled' })
+    expect(counter).toEqual({})
+  })
+
+  it('hands the harness a copy of every state change', async () => {
+    const states: AgentCheckpointState[] = []
+    const llm = createScriptedAdapter([
+      toolStep([{ name: 'calculate', arguments: '{"expression":"1+1"}' }]),
+      final('2'),
+    ])
+
+    await runAgent('算一下', {
+      llm,
+      tools: registryWithCalculate(),
+      onCheckpoint: (state) => states.push(state),
+    })
+
+    expect(states.map((state) => state.messages.length)).toEqual([1, 2, 3, 4])
+    // The first snapshot is a copy; appending a tool result must not grow it.
+    expect(states[0]?.messages).toHaveLength(1)
+    expect(states.at(-1)).toMatchObject({ steps: 2, toolCalls: 1, reply: '2' })
   })
 })

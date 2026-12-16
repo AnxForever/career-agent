@@ -23,11 +23,15 @@
  */
 
 import { describe, expect, it } from 'vitest'
+import { stringify } from 'yaml'
+
 import type {
+  ExtractedArtifact,
   JsonCompletionRequest,
   LlmClient,
   ResumeTailoringCheckpoint,
 } from '@/contracts'
+import { normalizeCandidateInput } from '@/input/candidate'
 import { StructuredOutputValidationError } from '@/llm/structured-output'
 import { renderOdtDocument } from '@/rendering/odt'
 import type { EmbeddingClient } from '@/retrieval/embeddings'
@@ -54,6 +58,32 @@ const candidate = {
     { engine: 'latex', template: 'jake' },
     { engine: 'html', template: 'calm' },
   ],
+}
+
+const unusedStructuredLlm: LlmClient = {
+  async completeJson() {
+    throw new Error('Structured materials must not call the model')
+  },
+}
+
+function materialText(phone: string): string {
+  return stringify({
+    content: {
+      basics: { name: 'Ada Lovelace', email: 'ada@example.com', phone },
+      education: [],
+    },
+  })
+}
+
+function material(id: string, phone: string): ExtractedArtifact {
+  return {
+    id,
+    filename: `${id}.yaml`,
+    mediaType: 'application/yaml',
+    kind: 'text',
+    text: materialText(phone),
+    warnings: [],
+  }
 }
 
 describe('ResumeTailoringAgent', () => {
@@ -150,6 +180,114 @@ describe('ResumeTailoringAgent', () => {
       'render_resume',
       'render_resume',
     ])
+  })
+
+  it('keeps selected evidence snapshots from the original candidate after draft rewrites and reorders projects', async () => {
+    const sourceCandidate = {
+      content: {
+        basics: {
+          name: 'Ada Lovelace',
+          email: 'ada@example.com',
+          summary: 'Original candidate summary.',
+        },
+        education: [],
+        projects: [
+          {
+            name: 'Compiler project',
+            startDate: '2024',
+            summary: 'Original evidence for a TypeScript compiler service.',
+            keywords: ['TypeScript'],
+          },
+          {
+            name: 'Database project',
+            startDate: '2022',
+            summary: 'Original evidence for SQL reporting migration.',
+            keywords: ['SQL'],
+          },
+        ],
+      },
+      layouts: [{ engine: 'latex', template: 'jake' }],
+    }
+    const rewrittenResume = {
+      ...sourceCandidate,
+      content: {
+        ...sourceCandidate.content,
+        projects: [
+          {
+            ...sourceCandidate.content.projects[1],
+            summary: 'Generated rewrite of the database project.',
+          },
+          {
+            ...sourceCandidate.content.projects[0],
+            summary: 'Generated rewrite of the compiler project.',
+          },
+        ],
+      },
+    }
+    const llm: LlmClient = {
+      async completeJson(request) {
+        const data =
+          request.schemaName === 'JobSpec'
+            ? {
+                targetTitle: 'TypeScript Engineer',
+                seniority: 'junior',
+                summary: 'Builds TypeScript systems',
+                requirements: [
+                  {
+                    id: 'typescript',
+                    text: 'TypeScript experience',
+                    keywords: ['TypeScript'],
+                    importance: 'must-have',
+                    category: 'technical',
+                  },
+                ],
+                keywords: ['TypeScript'],
+              }
+            : {
+                resume: rewrittenResume,
+                selectedEvidenceIds: ['candidate.content.projects[0].summary'],
+                questions: [],
+                notes: [],
+              }
+        return {
+          data,
+          metadata: {
+            provider: 'fake',
+            model: 'fake-model',
+            durationMs: 1,
+            attempt: 1,
+          },
+        }
+      },
+    }
+
+    const result = await new ResumeTailoringAgent(llm).run({
+      jobDescription: 'We need a TypeScript Engineer.',
+      candidate: { resume: sourceCandidate },
+    })
+
+    expect(
+      result.resume.content.projects.map((project) => project.name)
+    ).toEqual(['Database project', 'Compiler project'])
+    expect(
+      result.resume.content.projects.map((project) => project.summary)
+    ).toEqual([
+      'Generated rewrite of the database project.',
+      'Generated rewrite of the compiler project.',
+    ])
+    expect(result.sourceEvidence).toContainEqual({
+      id: 'candidate.content.projects[0].summary',
+      path: 'candidate.content.projects[0].summary',
+      section: 'projects',
+      text: 'Original evidence for a TypeScript compiler service.',
+    })
+    expect(result.sourceEvidence?.map((item) => item.id)).toEqual([
+      'candidate.content.projects[0].summary',
+      'candidate.content.projects[0].keywords[0]',
+    ])
+    expect(
+      result.sourceEvidence?.some((item) => item.id.includes('projects[1].'))
+    ).toBe(false)
   })
 
   it('propagates one cancellation signal through job analysis and drafting', async () => {
@@ -514,7 +652,8 @@ describe('ResumeTailoringAgent', () => {
     expect(requests[1]?.user).toContain('Build reliable TypeScript platforms.')
   })
 
-  it('normalizes an omitted empty education collection from file input', async () => {
+  it('normalizes omitted education and drops invalid optional entries while keeping unrated skills', async () => {
+    let normalizedDraftPrompt = ''
     const responses = [
       {
         resume: {
@@ -523,6 +662,7 @@ describe('ResumeTailoringAgent', () => {
             skills: [
               { name: 'TypeScript' },
               { name: 'Python', level: 'Advanced' },
+              { level: 'Advanced', keywords: ['incomplete-entry-marker'] },
             ],
             projects: candidate.content.projects,
           },
@@ -544,7 +684,10 @@ describe('ResumeTailoringAgent', () => {
           ...candidate,
           content: {
             ...candidate.content,
-            skills: [{ name: 'Python', level: 'Advanced' }],
+            skills: [
+              { name: 'TypeScript' },
+              { name: 'Python', level: 'Advanced' },
+            ],
           },
         },
         selectedEvidenceIds: [],
@@ -553,7 +696,10 @@ describe('ResumeTailoringAgent', () => {
       },
     ]
     const llm: LlmClient = {
-      async completeJson() {
+      async completeJson(request) {
+        if (request.schemaName === 'TailoredResumeDraft') {
+          normalizedDraftPrompt = request.user
+        }
         return {
           data: responses.shift(),
           metadata: {
@@ -577,8 +723,11 @@ describe('ResumeTailoringAgent', () => {
     expect(result.status).toBe('completed')
     expect(result.resume.content.education).toEqual([])
     expect(result.resume.content.skills).toEqual([
+      { name: 'TypeScript' },
       { name: 'Python', level: 'Advanced' },
     ])
+    expect(normalizedDraftPrompt).toMatch(/"name"\s*:\s*"TypeScript"/)
+    expect(normalizedDraftPrompt).not.toContain('incomplete-entry-marker')
     expect(result.warnings).toContain(
       'Some incomplete optional candidate entries were omitted; confirm missing details before submitting.'
     )
@@ -1139,5 +1288,128 @@ describe('ResumeTailoringAgent', () => {
     expect(
       `${(thrown as Error).message}\n${JSON.stringify(thrown)}`
     ).not.toContain('Confidential employer')
+  })
+
+  it('re-applies a confirmed material decision instead of asking again', async () => {
+    // The user already settled which phone number is correct. Re-ingesting a
+    // new material must not re-ask while the same materials still disagree
+    // the same way; the confirmed value is re-applied to the rebuilt profile.
+    const expected = await normalizeCandidateInput(
+      unusedStructuredLlm,
+      { files: [] },
+      [
+        material('first-profile', '+44 20 7946 0001'),
+        material('second-profile', '+44 20 7946 0002'),
+      ]
+    )
+    const [question] = expected.questions
+    expect(question?.id).toMatch(/^conflict:content\.basics\.phone:/)
+    if (!question?.id) return
+
+    // A new material that agrees with the saved value is enough to trigger a
+    // rebuild without introducing a new conflicting value.
+    const checkpoint: ResumeTailoringCheckpoint = {
+      version: 1,
+      jobText: 'We need a TypeScript Engineer.',
+      jobArtifacts: [],
+      candidateArtifacts: [
+        material('first-profile', '+44 20 7946 0001'),
+        material('second-profile', '+44 20 7946 0002'),
+      ],
+      candidate: expected.resume,
+      preferences: {},
+      questions: expected.questions,
+      warnings: [],
+      materialDecisions: [
+        {
+          id: question.id,
+          field: 'content.basics.phone',
+          value: '+44 20 7946 0002',
+        },
+      ],
+      trace: [],
+    }
+
+    const updated = await new ResumeTailoringAgent(
+      unusedStructuredLlm
+    ).reingestCandidate(checkpoint, [
+      {
+        id: 'third-profile',
+        filename: 'third.yaml',
+        mediaType: 'application/yaml',
+        text: stringify({
+          content: {
+            basics: {
+              name: 'Ada Lovelace',
+              email: 'ada@example.com',
+              phone: '+44 20 7946 0001',
+            },
+            education: [],
+          },
+        }),
+      },
+    ])
+
+    expect(updated.candidate.content.basics.phone).toBe('+44 20 7946 0002')
+    expect(updated.questions).toEqual([])
+    expect(updated.materialDecisions).toEqual([
+      {
+        id: question.id,
+        field: 'content.basics.phone',
+        value: '+44 20 7946 0002',
+      },
+    ])
+  })
+
+  it('asks a settled conflict again when a new material adds a value', async () => {
+    // The stored decision id embeds the conflicting values it settled. A new
+    // material with a third value changes the id, so the old choice must not
+    // be applied silently.
+    const expected = await normalizeCandidateInput(
+      unusedStructuredLlm,
+      { files: [] },
+      [
+        material('first-profile', '+44 20 7946 0001'),
+        material('second-profile', '+44 20 7946 0002'),
+      ]
+    )
+    const [question] = expected.questions
+    if (!question?.id) return
+
+    const checkpoint: ResumeTailoringCheckpoint = {
+      version: 1,
+      jobText: 'We need a TypeScript Engineer.',
+      jobArtifacts: [],
+      candidateArtifacts: [
+        material('first-profile', '+44 20 7946 0001'),
+        material('second-profile', '+44 20 7946 0002'),
+      ],
+      candidate: expected.resume,
+      preferences: {},
+      questions: expected.questions,
+      warnings: [],
+      materialDecisions: [
+        {
+          id: question.id,
+          field: 'content.basics.phone',
+          value: '+44 20 7946 0002',
+        },
+      ],
+      trace: [],
+    }
+
+    const updated = await new ResumeTailoringAgent(
+      unusedStructuredLlm
+    ).reingestCandidate(checkpoint, [
+      material('third-profile', '+44 20 7946 0003'),
+    ])
+
+    expect(updated.candidate.content.basics.phone).toBe('+44 20 7946 0001')
+    expect(updated.questions).toHaveLength(1)
+    expect(updated.questions[0]?.id).toMatch(
+      /^conflict:content\.basics\.phone:/
+    )
+    expect(updated.questions[0]?.id).not.toBe(question.id)
+    expect(updated.materialDecisions).toEqual([])
   })
 })

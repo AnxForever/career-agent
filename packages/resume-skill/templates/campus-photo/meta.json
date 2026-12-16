@@ -1,0 +1,12 @@
+{
+  "id": "campus-photo",
+  "name": "中文校招",
+  "description": "带照片位与求职意向，信息密度适中，适合应届生与实习投递。",
+  "scenario": ["校招", "实习", "应届生"],
+  "columns": 1,
+  "photo": true,
+  "maxPages": 1,
+  "accent": "#8a1f2d",
+  "license": "MIT",
+  "credit": "Original layout for YAMLResume resume-skill"
+}

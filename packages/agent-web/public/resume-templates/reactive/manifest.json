@@ -1,0 +1,45 @@
+{
+  "synthetic": true,
+  "renderer": "Reactive Resume",
+  "commit": "e09a4a8a8a78f8499f929733b65ff5bbb613ef31",
+  "chineseAdaptation": true,
+  "generatedAt": "2026-11-14T13:06:29.356Z",
+  "files": [
+    {
+      "template": "rr-bronzor",
+      "format": "pdf",
+      "sha256": "a6d3c8a0998bee9b086ef3a6efe6452f400331f9f3829e2e26d3b9a346928c77",
+      "bytes": 92970
+    },
+    {
+      "template": "rr-bronzor",
+      "format": "png",
+      "sha256": "70a51808cf3457b835da2363b8f3b07c470b7ff99bdca3509c3181fcfcf5c27f",
+      "bytes": 168654
+    },
+    {
+      "template": "rr-leafish",
+      "format": "pdf",
+      "sha256": "02ac6c3fe0c9d44a6b0bd99a6e1b132189cb79cbf9b664dfbc7492822bb19dbe",
+      "bytes": 93972
+    },
+    {
+      "template": "rr-leafish",
+      "format": "png",
+      "sha256": "c1dc2ad82bc90cf66c2723c2e97d3d53d61b5915ed2e3b1901c6520eaecaae57",
+      "bytes": 170361
+    },
+    {
+      "template": "rr-pikachu",
+      "format": "pdf",
+      "sha256": "e970ffc101f161e45d2032f628c0c65df7c9d8c84952c8119e1171f8186df51e",
+      "bytes": 95052
+    },
+    {
+      "template": "rr-pikachu",
+      "format": "png",
+      "sha256": "4ffd7252d38db7c8e392f717a4970c02babdd475b97d9f3be41091e3f09e7a18",
+      "bytes": 192283
+    }
+  ]
+}

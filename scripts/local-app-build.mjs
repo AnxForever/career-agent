@@ -23,13 +23,35 @@
  */
 
 import { spawnSync } from 'node:child_process'
+import { pnpmInvocation } from './local-app-command.mjs'
 
-export function buildLocalApi(repositoryRoot) {
-  const result = spawnSync(
-    'pnpm',
-    ['--filter', '@yamlresume/resume-agent-api...', 'build'],
-    { cwd: repositoryRoot, stdio: 'inherit' }
-  )
+/** Build tools need workspace paths, not runtime model or account credentials. */
+export function localApiBuildEnvironment(environment = process.env) {
+  const buildEnvironment = { ...environment }
+  for (const name of Object.keys(buildEnvironment)) {
+    if (
+      name.startsWith('OPENAI_') ||
+      name.startsWith('RESUME_AGENT_') ||
+      name.startsWith('SMTP_')
+    ) {
+      delete buildEnvironment[name]
+    }
+  }
+  return buildEnvironment
+}
+
+export function buildLocalApi(repositoryRoot, environment = process.env) {
+  const invocation = pnpmInvocation([
+    '--filter',
+    '@yamlresume/resume-agent-api...',
+    'build',
+  ])
+  const result = spawnSync(invocation.command, invocation.args, {
+    cwd: repositoryRoot,
+    stdio: 'inherit',
+    windowsHide: true,
+    env: localApiBuildEnvironment(environment),
+  })
   if (result.error) throw result.error
   if (result.status !== 0) throw new Error('Local API build failed.')
 }

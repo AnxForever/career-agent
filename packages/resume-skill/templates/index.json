@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "default": "jake-single",
+  "templates": [
+    {
+      "id": "jake-single",
+      "name": "单栏极简",
+      "description": "单栏、无照片、强对比标题，适合技术岗与社招，ATS 解析友好。",
+      "scenario": ["校招", "社招", "技术岗", "通用"],
+      "columns": 1,
+      "photo": false,
+      "maxPages": 1,
+      "accent": "#1f3a5f"
+    },
+    {
+      "id": "campus-photo",
+      "name": "中文校招",
+      "description": "带照片位与求职意向，信息密度适中，适合应届生与实习投递。",
+      "scenario": ["校招", "实习", "应届生"],
+      "columns": 1,
+      "photo": true,
+      "maxPages": 1,
+      "accent": "#8a1f2d"
+    }
+  ]
+}

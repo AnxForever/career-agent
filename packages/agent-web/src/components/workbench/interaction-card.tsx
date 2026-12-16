@@ -1,6 +1,8 @@
 /**
  * MIT License
  *
+ * Copyright (c) 2025 ShadcnStore
+ *
  * Copyright (c) 2023–Present PPResume (https://ppresume.com)
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -22,10 +24,19 @@
  * IN THE SOFTWARE.
  */
 
+// Page composition adapted from ShadcnStore app/(dashboard)/mail/components/mail-display.tsx and settings/user/page.tsx.
+// Pinned commit: 866423741fa4b62d5e9427603cb2174aedf00f80 (MIT).
+// Existing Career Agent controllers and visible actions remain authoritative.
+
 'use client'
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { StatusBadge } from '@/components/ui/status-badge'
+import { Textarea } from '@/components/ui/textarea'
+import type { AnswerUploadFile } from '@/lib/api/client'
 import type { InteractionRequest } from '@/lib/api/types'
 import { cx } from '@/lib/cx'
 
@@ -33,6 +44,7 @@ export interface AnswerPayload {
   interactionId: string
   idempotencyKey: string
   value: unknown
+  files?: AnswerUploadFile[]
 }
 
 export interface InteractionCardProps {
@@ -69,22 +81,18 @@ function UnanswerableNotice({
   onStartNew?: () => void
 }) {
   return (
-    <div className="bg-warning-subtle rounded-xs px-4 py-3">
-      <p className="text-foreground-strong text-sm font-medium">{title}</p>
-      <p className="text-foreground-muted mt-1 text-xs leading-relaxed">
+    <Alert>
+      <AlertTitle>{title}</AlertTitle>
+      <AlertDescription>
         {body}
         这条运行会一直停在这里，等前端补齐这个控件。
-      </p>
+      </AlertDescription>
       {onStartNew ? (
-        <button
-          type="button"
-          onClick={onStartNew}
-          className="bg-primary text-primary-foreground mt-3 rounded-xs px-3 py-2 text-sm font-medium transition-colors hover:bg-primary-strong"
-        >
+        <Button type="button" onClick={onStartNew} className="mt-3 w-fit">
           带上材料重新发起一次
-        </button>
+        </Button>
       ) : null}
-    </div>
+    </Alert>
   )
 }
 
@@ -104,10 +112,15 @@ export function InteractionCard({
   const [value, setValue] = useState<unknown>('')
   const [customChoice, setCustomChoice] = useState('')
   const [selected, setSelected] = useState<string[]>([])
-  const keyRef = useRef(`answer-${request.id}-${Date.now()}`)
+  const [answerFiles, setAnswerFiles] = useState<AnswerUploadFile[]>([])
+  const [fileSelectionError, setFileSelectionError] = useState<string | null>(
+    null
+  )
+  const keyRef = useRef(createAnswerKey(request.id))
   const focusRef = useRef<HTMLFieldSetElement>(null)
   const promptId = useId()
   const errorId = useId()
+  const fileHintId = useId()
 
   // One focused question at a time; move focus onto the card when it appears.
   useEffect(() => {
@@ -159,16 +172,35 @@ export function InteractionCard({
     if (control.type === 'confirm') {
       return false // only the explicit buttons submit
     }
+    if (control.type === 'file') {
+      return (
+        fileSelectionError === null &&
+        answerFiles.length <= control.maxFiles &&
+        (answerFiles.length > 0 || !request.required) &&
+        answerFiles.every(({ file }) =>
+          control.acceptedMediaTypes.includes(file.type)
+        )
+      )
+    }
     return false
-  }, [control, value, selected, customChoice])
+  }, [
+    control,
+    value,
+    selected,
+    customChoice,
+    answerFiles,
+    fileSelectionError,
+    request.required,
+  ])
 
-  function submit(payloadValue: unknown) {
+  function submit(payloadValue: unknown, files?: AnswerUploadFile[]) {
     // The idempotency key stays stable across retries of the same question;
     // the backend rejects a different payload under the same key with a 409.
     onSubmit({
       interactionId: request.id,
       idempotencyKey: keyRef.current,
       value: payloadValue,
+      ...(files ? { files } : {}),
     })
   }
 
@@ -184,9 +216,10 @@ export function InteractionCard({
       ref={focusRef}
       tabIndex={-1}
       aria-labelledby={promptId}
-      className="bg-background shadow-xl ring-secondary-emphasis m-0 min-w-0 rounded-md border-0 p-5 ring-1 outline-none"
+      data-ui-source="shadcnstore/mail/mail-display"
+      className="m-0 min-w-0 overflow-hidden rounded-lg border bg-background p-0 outline-none"
     >
-      <div className="mb-3 flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 border-b p-4">
         <StatusBadge tone="accent">需要你确认</StatusBadge>
         {request.required ? null : (
           <StatusBadge tone="mute">可跳过</StatusBadge>
@@ -196,22 +229,22 @@ export function InteractionCard({
 
       <p
         id={promptId}
-        className="text-foreground-strong text-[15px] font-medium leading-relaxed"
+        className="px-4 pt-4 text-sm font-semibold leading-relaxed"
       >
         {request.prompt}
       </p>
       {request.reason ? (
-        <p className="text-foreground-muted mt-2 text-xs leading-relaxed">
+        <p className="px-4 mt-2 text-xs leading-relaxed text-muted-foreground">
           为什么问：{request.reason}
         </p>
       ) : null}
       {PRIVACY_LABELS[request.privacy] ? (
-        <p className="text-foreground-muted mt-1 text-xs">
+        <p className="px-4 mt-1 text-xs text-muted-foreground">
           {PRIVACY_LABELS[request.privacy]}
         </p>
       ) : null}
 
-      <div className="mt-4">
+      <div className="mt-4 border-t p-4">
         {control.type === 'text' ? (
           <TextControl
             value={String(value)}
@@ -322,29 +355,113 @@ export function InteractionCard({
           />
         ) : control.type === 'confirm' ? (
           <div className="flex items-center gap-3">
-            <button
+            <Button
               type="button"
               disabled={submitting}
               onClick={() => submit(true)}
-              className="bg-primary text-primary-foreground rounded-xs px-4 py-2 text-sm font-medium transition-colors hover:bg-primary-strong disabled:opacity-50"
             >
               {control.confirmLabel ?? '确认'}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
               disabled={submitting}
               onClick={() => submit(false)}
-              className="text-foreground hover:bg-[var(--overlay-hover)] rounded-xs px-4 py-2 text-sm transition-colors"
+              className="bg-secondary text-secondary-foreground hover:bg-secondary/80"
             >
               {control.cancelLabel ?? '取消'}
-            </button>
+            </Button>
           </div>
         ) : control.type === 'file' ? (
-          <UnanswerableNotice
-            title="这个问题需要上传文件，当前版本还回答不了"
-            body={`后端允许的类型：${control.acceptedMediaTypes.join('、')}。`}
-            onStartNew={onStartNew}
-          />
+          <div className="flex flex-col gap-2">
+            <label
+              htmlFor={`${fileHintId}-input`}
+              className="flex cursor-pointer flex-col gap-2 text-sm font-medium"
+            >
+              <span>选择需要补充的文件</span>
+              <Input
+                id={`${fileHintId}-input`}
+                type="file"
+                accept={control.acceptedMediaTypes.join(',')}
+                multiple={control.maxFiles > 1}
+                disabled={submitting}
+                aria-describedby={
+                  [
+                    fileHintId,
+                    fileSelectionError || answerError ? errorId : undefined,
+                  ]
+                    .filter(Boolean)
+                    .join(' ') || undefined
+                }
+                onChange={(event) => {
+                  const files = Array.from(event.currentTarget.files ?? [])
+                  // A changed file selection is a new payload and therefore
+                  // needs a new idempotency key. Retries without another
+                  // selection keep this key and the generated file ids.
+                  keyRef.current = createAnswerKey(request.id)
+                  const uploads = files.map((file, index) => ({
+                    fileId: createAnswerFileId(index),
+                    file,
+                  }))
+                  setAnswerFiles(uploads)
+                  if (files.length > control.maxFiles) {
+                    setFileSelectionError(
+                      `最多选择 ${control.maxFiles} 个文件。`
+                    )
+                  } else {
+                    const unsupported = files.find(
+                      (file) => !control.acceptedMediaTypes.includes(file.type)
+                    )
+                    setFileSelectionError(
+                      unsupported
+                        ? `不支持这个文件类型（${unsupported.type || '浏览器无法识别'}）。请重新选择：${control.acceptedMediaTypes.join('、')}。`
+                        : null
+                    )
+                  }
+                }}
+              />
+            </label>
+            <p
+              id={fileHintId}
+              className="text-foreground-muted text-xs leading-relaxed"
+            >
+              支持类型：{control.acceptedMediaTypes.join('、')}；最多{' '}
+              {control.maxFiles}{' '}
+              个。文件只随本次回答上传；页面刷新后需要重新选择。
+            </p>
+            {answerFiles.length > 0 ? (
+              <ul className="text-foreground-muted list-inside list-disc text-xs">
+                {answerFiles.map(({ fileId, file }) => (
+                  <li key={fileId}>{file.name}</li>
+                ))}
+              </ul>
+            ) : null}
+            {fileSelectionError ? (
+              <p role="alert" className="text-error-emphasis text-xs">
+                {fileSelectionError}
+              </p>
+            ) : null}
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                disabled={!canSubmit || submitting}
+                onClick={() =>
+                  submit(
+                    answerFiles.map(({ fileId, file }) => ({
+                      fileId,
+                      mediaType: file.type,
+                    })),
+                    answerFiles
+                  )
+                }
+              >
+                {submitting
+                  ? '上传中…'
+                  : answerError
+                    ? '重试上传'
+                    : '上传并继续'}
+              </Button>
+            </div>
+          </div>
         ) : (
           <UnanswerableNotice
             title={`这个问题用了新控件（${(control as { type: string }).type}），当前版本还回答不了`}
@@ -369,6 +486,18 @@ export function InteractionCard({
           resume. Re-introduce a skip action if a backend skip endpoint lands. */}
     </fieldset>
   )
+}
+
+function createAnswerFileId(index: number): string {
+  const randomPart =
+    typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : Math.random().toString(36).slice(2)
+  return `answer-file-${randomPart}-${index + 1}`
+}
+
+function createAnswerKey(interactionId: string): string {
+  return `answer-${interactionId}-${Date.now()}`
 }
 
 function TextControl({
@@ -417,16 +546,15 @@ function TextControl({
         onSubmit()
       }
     },
-    className:
-      'border-border focus:border-secondary-emphasis text-foreground-strong w-full rounded-xs border bg-transparent px-3 py-2 text-sm outline-none transition-colors',
+    className: 'w-full',
   }
   const blocked = !canSubmit && !submitting
   return (
     <div className="flex flex-col gap-2">
       {multiline ? (
-        <textarea rows={3} {...shared} />
+        <Textarea rows={3} {...shared} />
       ) : (
-        <input type="text" {...shared} />
+        <Input type="text" {...shared} />
       )}
       <div className="flex items-center justify-between gap-3">
         <span
@@ -439,14 +567,13 @@ function TextControl({
         >
           {blocked && hint ? hint : `${value.length}/${maxLength}`}
         </span>
-        <button
+        <Button
           type="button"
           disabled={!canSubmit || submitting}
           onClick={onSubmit}
-          className="bg-primary text-primary-foreground rounded-xs px-4 py-2 text-sm font-medium transition-colors hover:bg-primary-strong disabled:cursor-not-allowed disabled:opacity-40"
         >
           {submitting ? '提交中…' : '提交'}
-        </button>
+        </Button>
       </div>
     </div>
   )
@@ -510,17 +637,17 @@ function ChoiceControl({
         {options.map((option) => {
           const active = selected.includes(option.value)
           return (
-            <button
+            <Button
               key={option.value}
               type="button"
               disabled={submitting}
               onClick={() => onToggle(option)}
               aria-pressed={active}
               className={cx(
-                'flex items-start justify-between gap-3 rounded-xs border px-3 py-3 text-left transition-colors',
+                'h-auto w-full items-start justify-between gap-3 whitespace-normal rounded-md border px-4 py-3 text-left',
                 active
-                  ? 'border-secondary-emphasis bg-secondary-subtle'
-                  : 'border-border hover:border-border-strong'
+                  ? 'border-primary bg-secondary text-secondary-foreground hover:bg-secondary'
+                  : 'border-border bg-background text-foreground hover:bg-accent'
               )}
             >
               <span className="min-w-0">
@@ -550,29 +677,28 @@ function ChoiceControl({
                   <span className="bg-primary-foreground size-2 rounded-full" />
                 ) : null}
               </span>
-            </button>
+            </Button>
           )
         })}
       </div>
 
       {allowCustom ? (
         <div className="flex items-center gap-2">
-          <input
+          <Input
             type="text"
             value={custom}
             disabled={submitting}
             onChange={(event) => onCustomChange(event.target.value)}
             placeholder="或者自己填写"
-            className="border-border focus:border-secondary-emphasis text-foreground-strong w-full rounded-xs border bg-transparent px-3 py-2 text-sm outline-none transition-colors"
+            className="w-full"
           />
-          <button
+          <Button
             type="button"
             disabled={!customUsed || submitting}
             onClick={onCustomSubmit}
-            className="bg-primary text-primary-foreground rounded-xs px-4 py-2 text-sm font-medium transition-colors hover:bg-primary-strong disabled:cursor-not-allowed disabled:opacity-40"
           >
             {multi ? '添加' : '提交'}
-          </button>
+          </Button>
         </div>
       ) : null}
 
@@ -590,14 +716,13 @@ function ChoiceControl({
               ? `已选 ${selected.length} / ${maxSelections}`
               : `至少选 ${minSelections} 项（已选 ${selected.length}）`}
           </span>
-          <button
+          <Button
             type="button"
             disabled={!finished || submitting}
             onClick={onFinish}
-            className="bg-primary text-primary-foreground rounded-xs px-4 py-2 text-sm font-medium transition-colors hover:bg-primary-strong disabled:cursor-not-allowed disabled:opacity-40"
           >
             {submitting ? '提交中…' : '提交'}
-          </button>
+          </Button>
         </div>
       ) : null}
     </div>

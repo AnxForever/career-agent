@@ -22,23 +22,24 @@
  * IN THE SOFTWARE.
  */
 
-import { Badge } from '@appica/ui-react/badge'
+import { Badge } from '@/components/ui/badge'
 
 import { cx } from '@/lib/cx'
 
 /**
- * App-level status tones mapped onto appica's badge variants so the whole app
+ * App-level status tones mapped onto one local Nova badge so the whole app
  * shares one badge vocabulary. Only tones the product actually uses are
- * exposed.
+ * exposed. Keep the source badge's h-5, rounded-4xl and text-xs typography;
+ * application adaptation is limited to real status colors and an optional dot.
  */
 export type StatusBadgeTone = 'accent' | 'done' | 'warn' | 'fail' | 'mute'
 
-const TONE_VARIANT: Record<StatusBadgeTone, string> = {
-  accent: 'secondary',
-  done: 'success',
-  warn: 'warning',
-  fail: 'error',
-  mute: 'soft',
+const TONE_CLASS: Record<StatusBadgeTone, string> = {
+  accent: 'bg-secondary-subtle text-secondary-emphasis',
+  done: 'bg-success-subtle text-success-emphasis',
+  warn: 'bg-warning-subtle text-warning-emphasis',
+  fail: 'bg-error-subtle text-error-emphasis',
+  mute: 'bg-background-subtle text-foreground-muted',
 }
 
 export interface StatusBadgeProps {
@@ -57,11 +58,11 @@ export function StatusBadge({
 }: StatusBadgeProps) {
   return (
     <Badge
-      variant={TONE_VARIANT[tone] as never}
-      className={cx('px-2 py-1 text-xs font-medium', className)}
+      variant="outline"
+      className={cx('border-current/20', TONE_CLASS[tone], className)}
     >
       {dot ? (
-        <span className="size-2 rounded-full bg-current" aria-hidden="true" />
+        <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
       ) : null}
       {children}
     </Badge>

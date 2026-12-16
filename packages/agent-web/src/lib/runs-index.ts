@@ -22,7 +22,7 @@
  * IN THE SOFTWARE.
  */
 
-import { RUNS_STORAGE_KEY } from '@/lib/settings'
+import { RUNS_STORAGE_KEY, RUNS_STORAGE_PREFIX } from '@/lib/settings'
 
 /**
  * Local run index: only enough metadata to list and reopen runs.
@@ -39,27 +39,63 @@ export interface RunIndexEntry {
   lastStatus: string
 }
 
-function safeGetItem(): string | null {
+export interface RunIndexScope {
+  backendUrl: string
+  userId?: string
+}
+
+function normalizedBackendScope(backendUrl: string): string {
+  const trimmed = backendUrl.trim()
+  if (!trimmed) return 'same-origin'
+
+  const baseOrigin =
+    typeof window !== 'undefined'
+      ? window.location.origin
+      : 'http://same-origin.invalid'
+  try {
+    const parsed = new URL(trimmed, baseOrigin)
+    const pathname = parsed.pathname.replace(/\/+$/, '')
+    if (parsed.origin === 'http://same-origin.invalid') {
+      return `same-origin${pathname}`
+    }
+    return `${parsed.origin}${pathname}`
+  } catch {
+    // Never put an invalid raw URL into a localStorage key: it could contain
+    // credentials or query parameters.
+    return 'invalid-backend'
+  }
+}
+
+export function runIndexStorageKey(scope?: RunIndexScope): string {
+  if (!scope) return RUNS_STORAGE_KEY
+
+  const userId = scope.userId?.trim()
+  const identity = userId ? `user:${userId}` : 'anonymous'
+  const scopedValue = `${normalizedBackendScope(scope.backendUrl)}|${identity}`
+  return `${RUNS_STORAGE_PREFIX}${encodeURIComponent(scopedValue)}`
+}
+
+function safeGetItem(key: string): string | null {
   try {
     if (typeof localStorage === 'undefined') {
       return null
     }
-    return localStorage.getItem(RUNS_STORAGE_KEY)
+    return localStorage.getItem(key)
   } catch {
     return null
   }
 }
 
-function safeSetItem(value: string): void {
+function safeSetItem(key: string, value: string): void {
   try {
-    localStorage?.setItem(RUNS_STORAGE_KEY, value)
+    localStorage?.setItem(key, value)
   } catch {
     // Storage-disabled viewers get an in-memory-only list.
   }
 }
 
-export function loadRunIndex(): RunIndexEntry[] {
-  const raw = safeGetItem()
+export function loadRunIndex(scope?: RunIndexScope): RunIndexEntry[] {
+  const raw = safeGetItem(runIndexStorageKey(scope))
   if (!raw) {
     return []
   }
@@ -82,24 +118,42 @@ export function loadRunIndex(): RunIndexEntry[] {
 
 export function upsertRunIndexEntry(
   entry: RunIndexEntry,
-  existing: RunIndexEntry[] = loadRunIndex()
+  existing?: RunIndexEntry[],
+  scope?: RunIndexScope
 ): RunIndexEntry[] {
+  const current = existing ?? loadRunIndex(scope)
   const next = [
     entry,
-    ...existing.filter((current) => current.id !== entry.id),
+    ...current.filter((currentEntry) => currentEntry.id !== entry.id),
   ].slice(0, 50)
-  safeSetItem(JSON.stringify(next))
+  safeSetItem(runIndexStorageKey(scope), JSON.stringify(next))
   return next
 }
 
 export function updateRunStatus(
   id: string,
   lastStatus: string,
-  existing: RunIndexEntry[] = loadRunIndex()
+  existing?: RunIndexEntry[],
+  scope?: RunIndexScope
 ): RunIndexEntry[] {
-  const next = existing.map((entry) =>
+  const current = existing ?? loadRunIndex(scope)
+  const next = current.map((entry) =>
     entry.id === id ? { ...entry, lastStatus } : entry
   )
-  safeSetItem(JSON.stringify(next))
+  safeSetItem(runIndexStorageKey(scope), JSON.stringify(next))
+  return next
+}
+
+/** Remove a single server-confirmed or server-missing run from one viewer's index. */
+export function removeRunIndexEntry(
+  id: string,
+  existing?: RunIndexEntry[],
+  scope?: RunIndexScope
+): RunIndexEntry[] {
+  const current = existing ?? loadRunIndex(scope)
+  const next = current.filter((entry) => entry.id !== id)
+  if (next.length !== current.length) {
+    safeSetItem(runIndexStorageKey(scope), JSON.stringify(next))
+  }
   return next
 }

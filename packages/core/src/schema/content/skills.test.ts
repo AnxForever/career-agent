@@ -61,6 +61,9 @@ describe('SkillsSchema', () => {
         skills: [],
       },
       {
+        skills: [{ name, keywords }],
+      },
+      {
         skills: [
           {
             ...baseSkillItem,
@@ -115,35 +118,6 @@ describe('SkillsSchema', () => {
         skills: [
           // @ts-ignore
           {
-            // missing level
-            name,
-
-            keywords,
-          },
-        ],
-        error: {
-          errors: [],
-          properties: {
-            skills: {
-              errors: [],
-              items: [
-                {
-                  errors: [],
-                  properties: {
-                    level: {
-                      errors: ['level option is required.'],
-                    },
-                  },
-                },
-              ],
-            },
-          },
-        },
-      },
-      {
-        skills: [
-          // @ts-ignore
-          {
             // missing level and name
 
             keywords,
@@ -158,9 +132,6 @@ describe('SkillsSchema', () => {
                 {
                   errors: [],
                   properties: {
-                    level: {
-                      errors: ['level option is required.'],
-                    },
                     name: {
                       errors: ['name is required.'],
                     },

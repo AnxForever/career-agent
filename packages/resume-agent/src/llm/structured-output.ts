@@ -220,6 +220,7 @@ export async function completeStructuredOutput<T>(
     durationMs: 0,
     normalizedOutput: false,
   }
+  const repairIssues: StructuredOutputTelemetry['repairIssues'] = []
   let request = spec.request
 
   for (
@@ -240,7 +241,14 @@ export async function completeStructuredOutput<T>(
 
     if (!('issues' in validated)) {
       telemetry.normalizedOutput = validated.normalized
+      if (repairIssues.length > 0) {
+        telemetry.repairIssues = repairIssues.slice(0, 20)
+      }
       return { data: validated.data, telemetry }
+    }
+
+    for (const issue of validated.issues.slice(0, 20 - repairIssues.length)) {
+      repairIssues.push({ path: issuePath(issue.path), code: issue.code })
     }
 
     if (repairAttempt < maxRepairAttempts) {

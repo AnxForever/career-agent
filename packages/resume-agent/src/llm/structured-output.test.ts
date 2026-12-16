@@ -210,6 +210,7 @@ describe('completeStructuredOutput', () => {
       model: 'repair-model',
       modelCalls: 2,
       repairAttempts: 1,
+      repairIssues: [{ path: 'profile.email', code: 'invalid_type' }],
       transportAttempts: 4,
       durationMs: 12,
       normalizedOutput: false,

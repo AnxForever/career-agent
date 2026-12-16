@@ -1,0 +1,12 @@
+{
+  "id": "jake-single",
+  "name": "单栏极简",
+  "description": "单栏、无照片、强对比标题，适合技术岗与社招，ATS 解析友好。",
+  "scenario": ["校招", "社招", "技术岗", "通用"],
+  "columns": 1,
+  "photo": false,
+  "maxPages": 1,
+  "accent": "#1f3a5f",
+  "license": "MIT",
+  "credit": "Layout inspired by Jake's Resume (https://github.com/jakegut/resume, MIT)"
+}

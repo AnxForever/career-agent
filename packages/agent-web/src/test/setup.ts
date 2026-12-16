@@ -23,7 +23,7 @@
  */
 
 /**
- * jsdom does not implement `matchMedia`, and `@appica/ui-react`'s motion-aware
+ * jsdom does not implement `matchMedia`, and motion-aware
  * components reach for it through `useReducedMotion` — `Select` does so on its
  * first render. Without this, any test that renders one of them dies with
  * `window.matchMedia is not a function`, which is an environment gap rather
@@ -43,4 +43,12 @@ if (typeof window !== 'undefined' && !window.matchMedia) {
     removeEventListener: () => undefined,
     dispatchEvent: () => false,
   })) as unknown as typeof window.matchMedia
+}
+
+if (typeof globalThis.ResizeObserver === 'undefined') {
+  globalThis.ResizeObserver = class ResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
 }

@@ -2,19 +2,24 @@
 
 > 功能 ID：RA-013 / Unit 9A
 > 状态：Implemented for development；尚未 Operational
-> 最后复核：2026-09-16
+> 最后复核：2026-10-20
 > 依赖：RA-008（HTTP API，已实现）、RA-009（异步 Run，开发级）、
 > RA-011（HITL，契约、状态机和回答端点已落地）
 >
 > 注意：本文引用的 `InteractionRequest` 形状以
 > `packages/resume-agent/src/contracts.ts` 为准，若与本文不一致，以代码为准。
+>
+> 本文最初的需求和验收快照保留为设计历史。当前本地单用户实现状态、2026-10-20
+> 浏览器与真实模型证据、未完成门禁以[本地可用性记录](./career-agent-local-usability.zh-CN.md)为准；
+> 本功能已在本地开发模式启用，尚非生产运营。
+
+> 后续的统一 Nova 组件、可视化编辑、章节排序、版本与三格式导出见 [RA-021 产品完善](./career-agent-product-completion.zh-CN.md)。本文原始组件与布局方案只作为历史，不覆盖 RA-021 的当前依赖约束。
 
 ## 1. 用户问题与成功结果
 
-现在要验证一次简历定制，必须手写 JSON 请求体、把文件转成 Base64、`curl` 打
-`POST /v1/tailor-resume`，然后在几十 KB 的 JSON 里翻 `matchReport`、`diff` 和
-Base64 产物。后端已经生产出 6 类结构化分析（`JobSpec`、`MatchReport`、
-`ResumeDiff`、`QualityReport`、`variants`、`trace`），但没有任何人能舒服地读它们。
+RA-013 的起点是必须手写 JSON、用 `curl` 调用后端并从响应中翻阅结构化结果。
+当前本地工作台已能输入岗位和候选人材料、推进异步 Run、展示分析与差异，并下载产物；
+真实浏览器和有限模型样本的当前证据见本 Brief 的第 10 节及[本地可用性记录](./career-agent-local-usability.zh-CN.md)。
 
 可观察的改善结果：
 
@@ -75,21 +80,27 @@ Base64 产物。后端已经生产出 6 类结构化分析（`JobSpec`、`MatchR
 
 ### 5.1 数据来源
 
-唯一数据源是 `@yamlresume/resume-agent-api`（默认 `http://localhost:8787`）。
-契约来自 `docs/api/resume-agent.openapi.yaml`，前端类型应由该文件生成，不手写。
+唯一数据源是 `@yamlresume/resume-agent-api`（开发默认 `http://localhost:8787`；
+`pnpm local-app` 本地入口使用 UI `127.0.0.1:3130`、API `127.0.0.1:8877`，可由启动配置覆盖）。
+后端契约由 `packages/resume-agent/src/contracts.ts` 和 `docs/api/resume-agent.openapi.yaml` 维护；
+当前 `agent-web` 的 TypeScript 类型是手工镜像，并非由 OpenAPI 自动生成。2026-10-20 增加的可选
+`TailorResumeResult.sourceEvidence` 已同步进 OpenAPI schema，并引用 `Evidence` 字段结构；旧的持久化 Run
+可以省略该字段，生成客户端必须按 optional 处理。
 
 | 来源 | 用途 | 时效 | 隐私级别 |
 | --- | --- | --- | --- |
 | `GET /v1/capabilities` | 构建表单的样式/格式/限制 | 启动时拉一次，会话内缓存 | 公开 |
 | `POST /v1/runs` | 创建异步 Run | 一次 | 含 JD + 简历全文，高敏感 |
 | `GET /v1/runs/{id}` | 轮询阶段与结果 | 退避轮询 | 含结果全文，高敏感 |
+| `POST /v1/runs/{id}/answers` | 回答补充问题，可 multipart 附件 | 按问题提交 | 含回答及附件，高敏感 |
 | `POST /v1/tailor-resume` | 开发期同步调试 | 一次 | 高敏感 |
 
 ### 5.2 隐私约束
 
 - 简历与 JD 原文只在内存和 localStorage 草稿中，不发给除后端外的任何端点；
 - 不接第三方分析、不上报错误到外部 SaaS；
-- localStorage 只存输入草稿与 runId 列表，不存结果全文（体积 + 敏感度）；
+- localStorage 可存输入草稿、runId 列表，以及用户显式保存的本机档案；本机档案未加密，
+  同一浏览器可读，界面应明确提示，默认不写入；不存结果全文（体积 + 敏感度）；
 - 提供"清除本地数据"入口，一键删除草稿与历史；
 - 不在浏览器保存任何模型 API Key（`docs/api/README.zh-CN.md` 第 7 条）。
 
@@ -114,25 +125,25 @@ queued → ingesting_inputs → normalizing_candidate → analyzing_jd
                                       failed
 ```
 
-`needs_input` 正在由 RA-011 / Unit 7B 实现（本文写作时 `AgentRunStatus`、
-`InteractionRequest` 和 `run.ts` 的状态转换已落地，回答端点尚未出现在
-`server.ts`）。它在 `normalizing_candidate` 之后，可自环多次，问题答完后进
+`needs_input` 与回答端点已由 RA-011 落地。`POST /v1/runs/{id}/answers` 接受契约化答案，
+文件控件通过 multipart 上传并由 JSON 以 fileId 引用；组件、客户端与 API multipart 测试已覆盖。
+需要完整浏览器验收的文件追问恢复仍是剩余项。`needs_input` 在 `normalizing_candidate` 之后，
+可自环多次，问题答完后进
 `analyzing_jd`：
 
 ```text
 normalizing_candidate → needs_input → needs_input → analyzing_jd
 ```
 
-前端因此**不需要 feature flag**，直接按契约实现；但要处理"后端还没有回答端点"
-的中间态：`run.interactions` 有值而回答端点 404 时，只读展示问题并说明
-"回答通道尚未开放"。
+工作台依据后端契约渲染提问。回答失败时按实际稳定错误提示恢复，不再把预期的 404 当作
+“回答通道尚未开放”；老服务端不兼容时仍应清晰报错，不回显敏感附件或模型正文。
 
 ### 6.1 恢复语义（当前诚实版本）
 
 | 场景 | 行为 |
 | --- | --- |
 | 刷新页面 | 从 localStorage 恢复 runId，重新轮询；输入草稿保留 |
-| 后端进程重启 | Run 丢失，`GET` 返回 404 → UI 明确显示"服务已重启，运行记录丢失"，不假装还在跑 |
+| 后端进程重启 | 按实际 `runtime.runStore` 区分：内存 Store 不承诺保留；本地 SQLite Store 可恢复已持久化 Run。服务启动恢复和 UI 状态回读有开发级测试，不据此承诺多主机或生产恢复 |
 | 轮询失败 | 指数退避重试；连续失败超阈值后转为手动"重试"按钮 |
 | 关掉浏览器 | 后端仍在跑（同进程内），重开可继续轮询；但不承诺，UI 措辞用"可能仍在运行" |
 
@@ -268,22 +279,24 @@ normalizing_candidate → needs_input → needs_input → analyzing_jd
 | 层 | 证明什么 |
 | --- | --- |
 | 单元（Vitest + Testing Library） | `PollingRunEventStream` 差分出正确事件序列；控件按 `control` 类型渲染；答案校验规则 |
-| 契约 | 用 OpenAPI 生成的类型编译通过；`capabilities` 驱动表单而非硬编码 |
+| 契约 | `capabilities` 驱动表单；前端类型手工镜像。OpenAPI 已声明可选 `sourceEvidence` 和 `Evidence` schema；对应 spec 测试通过 |
 | 集成（fake 后端） | 完整 Run：创建 → 阶段推进 → 完成 → 下载；失败 Run；404 恢复；部分格式失败 |
-| 自动化结果 | 14 个测试文件、190 项通过；API 客户端、轮询差分、状态投影、HITL 控件、下载、认证边界和 composer 合同均覆盖 |
-| 类型/构建 | agent-web TypeScript 通过；Next.js 16.3.5 生产构建通过；API 与 resume-agent 包类型检查和构建通过 |
-| 人工验收 | 真实后端 + 真实模型的浏览器上传到下载仍未完成；后端真实 Provider Eval 已单独记录 |
+| 自动化结果 | 旧版“14 个文件 / 190 项”是历史快照，不代表当前集成版本。RA-020 定向回归包括 provider/CORS 71 项、Run 安全错误 26 项、launcher 15 项、原始证据 workflow 17 项、MatchPanel 2 项，以及 multipart 文件回答的 45 项组件回归和 1 项 API 路由集成；各自边界见[本地可用性记录](./career-agent-local-usability.zh-CN.md) |
+| 类型/构建 | 2026-10-20 当前集成版本完整 `pnpm check`、最终 `pnpm check:ci`、串行全仓 `build` 均 exit 0；测试按包重验与 runner 退出边界见 RA-020，不能称一次完整 `pnpm test` 干净退出 |
+| 人工验收 | 本地浏览器已生成并经 Edge 实际下载 YAML/HTML/PDF；两个合成真实模型样本（中文 HTTP、英文浏览器）都完成，但 JD 与 draft 均各触发一次 repair。小样本不能证明普遍准确、首轮结构稳定或生产效果 |
 
-覆盖率目标与仓库一致（~100%），测试文件与源码同目录 `name.test.tsx`。
+当前工作树的覆盖率没有完整重测；不沿用早期文档中的覆盖率目标作为达成证据。测试文件仍与源码同目录维护。
 
 ## 11. 剩余缺口
 
-1. `file` 控件仍不能在浏览器回答后重新归一化；当前安全降级为只读说明并允许重新发起运行；
-2. 后端无 SSE，实时性受轮询限制；
-3. 后端无鉴权，本前端只能本地跑，不可公网部署；
-4. 无 `Idempotency-Key`，重复提交靠前端锁；
-5. 大产物走 JSON Base64，未来改对象存储时下载逻辑要重写；
-6. agent-elements 的 React 19 / Tailwind v4 组合未在本仓库验证。
+1. 文件回答已支持 multipart 并通过组件/API 测试；完整浏览器文件追问、失败恢复和跨刷新体验仍需单独验收；
+2. 后端当前使用轮询，无 SSE，阶段可见性受轮询间隔限制；
+3. 本地无账号模式只为 localhost 单用户开发启用。后端有认证能力，但本地模式、部署与运维没有生产安全/可用性验收，不应公网暴露；
+4. `POST /v1/runs` 尚无创建幂等键，重复提交仍依赖工作台单飞锁；
+5. 大产物仍走 JSON Base64，响应体增长和大文件性能未验证；
+6. 新 Run 会保存仅匹配/选中的 `sourceEvidence` 快照；旧 Run 没有内容快照，不能回填。它是归一化候选条目或上传材料提取文本，不是原文件逐字引文；RA-020 已验收浏览器新旧记录对照，原 PDF/OCR 字符级来源仍待补；
+7. 两个真实模型样本都需要 repair，需扩大语言、岗位和候选材料样本，才能判断事实保真与需求覆盖；
+8. 键盘/屏幕阅读器、可访问性和大产物性能审计仍未完成。
 
-下一道门禁：用真实部署 API、真实 Provider 和浏览器完成一次从上传到下载的人工验收，
-并补充可访问性与大产物性能记录；在此之前保持 `Implemented for development`，不标记 `Operational`。
+下一道门禁：以 RA-020 最终门禁记录核对 check/test/build，验收完整浏览器文件追问，扩大真实模型质量样本，
+并补充可访问性与大产物性能记录；当前保持 `Implemented for development`、本地单用户 `Enabled`，不标记 `Operational`。

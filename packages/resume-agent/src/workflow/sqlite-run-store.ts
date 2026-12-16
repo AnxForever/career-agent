@@ -27,6 +27,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import type {
   ClaimedRunTask,
   ClaimRunTaskOptions,
+  DeleteTerminalRunResult,
   DurableRunStore,
   RenewRunTaskLeaseOptions,
   RunTask,
@@ -35,7 +36,7 @@ import type {
   TaskFencedRunUpdateResult,
 } from '@/workflow/run'
 
-export const SQLITE_RUN_STORE_SCHEMA_VERSION = 2
+export const SQLITE_RUN_STORE_SCHEMA_VERSION = 3
 const DEFAULT_BUSY_TIMEOUT_MS = 5_000
 
 export type RunStoreErrorCode =
@@ -259,6 +260,9 @@ function migrate(database: DatabaseSync): void {
         created_at,
         id
       );
+      CREATE TABLE IF NOT EXISTS resume_agent_deleted_runs (
+        run_id TEXT PRIMARY KEY
+      ) STRICT;
       PRAGMA user_version = ${SQLITE_RUN_STORE_SCHEMA_VERSION};
       COMMIT;
     `)
@@ -338,6 +342,11 @@ export class SqliteRunStore implements DurableRunStore {
     if (run.revision !== 0) return false
     const recordJson = serializeRecord(run)
     try {
+      this.database.exec('BEGIN IMMEDIATE')
+      if (this.isRunIdDeleted(run.snapshot.id)) {
+        this.database.exec('ROLLBACK')
+        return false
+      }
       const result = this.database
         .prepare(
           `INSERT INTO resume_agent_runs (id, revision, record_json)
@@ -345,8 +354,58 @@ export class SqliteRunStore implements DurableRunStore {
            ON CONFLICT(id) DO NOTHING`
         )
         .run(run.snapshot.id, run.revision, recordJson)
+      this.database.exec('COMMIT')
       return Number(result.changes) === 1
     } catch {
+      this.rollback()
+      throw new RunStoreError('storage_failed')
+    }
+  }
+
+  async deleteTerminalRun(id: string): Promise<DeleteTerminalRunResult> {
+    this.ensureOpen()
+    try {
+      this.database.exec('BEGIN IMMEDIATE')
+      const row = this.database
+        .prepare(
+          'SELECT revision, record_json FROM resume_agent_runs WHERE id = ?'
+        )
+        .get(id) as unknown as StoredRow | undefined
+      if (!row) {
+        this.database.exec('ROLLBACK')
+        return 'not_found'
+      }
+
+      const record = parseRecord(id, row)
+      const status = record.snapshot.status
+      if (status !== 'completed' && status !== 'failed') {
+        this.database.exec('ROLLBACK')
+        return 'not_deletable'
+      }
+
+      const task = this.database
+        .prepare('SELECT 1 FROM resume_agent_tasks WHERE run_id = ? LIMIT 1')
+        .get(id)
+      if (task) {
+        this.database.exec('ROLLBACK')
+        return 'not_deletable'
+      }
+
+      this.database
+        .prepare('INSERT INTO resume_agent_deleted_runs (run_id) VALUES (?)')
+        .run(id)
+      const deleted = this.database
+        .prepare('DELETE FROM resume_agent_runs WHERE id = ? AND revision = ?')
+        .run(id, row.revision)
+      if (Number(deleted.changes) !== 1) {
+        this.database.exec('ROLLBACK')
+        return 'not_found'
+      }
+      this.database.exec('COMMIT')
+      return 'deleted'
+    } catch (error) {
+      this.rollback()
+      if (error instanceof RunStoreError) throw error
       throw new RunStoreError('storage_failed')
     }
   }
@@ -361,6 +420,10 @@ export class SqliteRunStore implements DurableRunStore {
     const createdAt = taskCreatedAt(task, run.snapshot.id)
     try {
       this.database.exec('BEGIN IMMEDIATE')
+      if (this.isRunIdDeleted(run.snapshot.id)) {
+        this.database.exec('ROLLBACK')
+        return false
+      }
       const result = this.database
         .prepare(
           `INSERT INTO resume_agent_runs (id, revision, record_json)
@@ -704,6 +767,14 @@ export class SqliteRunStore implements DurableRunStore {
 
   private ensureOpen(): void {
     if (this.closed) throw new RunStoreError('closed')
+  }
+
+  private isRunIdDeleted(id: string): boolean {
+    return Boolean(
+      this.database
+        .prepare('SELECT 1 FROM resume_agent_deleted_runs WHERE run_id = ?')
+        .get(id)
+    )
   }
 
   private rollback(): void {

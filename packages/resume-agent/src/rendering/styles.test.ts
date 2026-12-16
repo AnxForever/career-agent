@@ -22,7 +22,7 @@
  * IN THE SOFTWARE.
  */
 
-import type { Resume } from '@yamlresume/core'
+import { getResumeRenderer, type Resume, ResumeSchema } from '@yamlresume/core'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -30,6 +30,8 @@ import {
   getStylePreset,
   resolveStyleIDs,
 } from '@/rendering/styles'
+import { StudentResumeTemplateSchema } from '@/student/contracts'
+import { STUDENT_TEMPLATE_STYLE } from '@/student/document'
 
 const source: Resume = {
   content: {
@@ -46,6 +48,45 @@ const source: Resume = {
 }
 
 describe('style presets', () => {
+  it('offers seven validated, different student presentations of the same facts', () => {
+    const resume: Resume = {
+      content: {
+        basics: { name: '林沐', headline: '软件开发工程师' },
+        education: [
+          {
+            institution: '示例大学',
+            degree: 'Bachelor',
+            area: '计算机科学',
+            startDate: '2022',
+          },
+        ],
+      },
+      locale: { language: 'zh-hans' },
+    }
+    const original = structuredClone(resume)
+    const templates = [
+      'campus-clean',
+      'modern-professional',
+      'academic-classic',
+      'executive-serif',
+      'creative-sidebar',
+      'technical-compact',
+      'editorial-modern',
+    ] as const
+    const documents = templates.map((template) => {
+      expect(StudentResumeTemplateSchema.parse(template)).toBe(template)
+      const styled = applyStylePreset(resume, STUDENT_TEMPLATE_STYLE[template])
+      expect(ResumeSchema.safeParse(styled).success).toBe(true)
+      expect(styled.content).toEqual(original.content)
+      return getResumeRenderer(styled, 0).render()
+    })
+    expect(resume).toEqual(original)
+    expect(new Set(documents).size).toBe(7)
+    expect(documents[4]).toContain('\\begin{paracol}{2}')
+    expect(documents[3]).toContain('\\setCJKmainfont{Noto Serif CJK SC}')
+    expect(documents[6]).toContain('\\moderncvstyle{casual}')
+  })
+
   it('exposes stable labels and LaTeX templates for every preset', () => {
     expect(
       [
@@ -90,13 +131,15 @@ describe('style presets', () => {
     ).toMatchObject({
       template: 'jake',
       page: { paperSize: 'letter', showPageNumbers: true },
-      typography: { fontSize: '10pt', lineSpacing: 'tight' },
+      typography: { fontSize: '11pt', lineSpacing: 'snug' },
+      advanced: { presentation: 'professional', showIcons: false },
     })
     expect(
       classic.layouts?.find((layout) => layout.engine === 'latex')
     ).toMatchObject({
       template: 'moderncv-classic',
-      typography: { fontSize: '11pt', lineSpacing: 'relaxed' },
+      typography: { fontSize: '11pt', lineSpacing: 'normal' },
+      advanced: { presentation: 'professional' },
     })
     expect(
       source.layouts?.find((layout) => layout.engine === 'latex')

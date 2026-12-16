@@ -686,6 +686,49 @@ describe('JakeRenderer', () => {
       expect(result).toContain('Keywords')
       expect(result).toContain('React, TypeScript')
     })
+
+    it('keeps long project links clickable without printing the full path', () => {
+      const url =
+        'https://example.com/projects/long-reference-path-for-wrapping-and-readable-export-validation'
+      resume.content.projects = [
+        {
+          name: 'Long URL project',
+          description: 'Project Description',
+          startDate: '2025-03',
+          endDate: '2025-06',
+          url,
+          summary: '',
+          keywords: [],
+        },
+      ]
+
+      renderer = new JakeRenderer(resume, layoutIndex)
+      const result = renderer.renderProjects()
+
+      expect(result).toContain(`\\href{${url}}{example.com/...}`)
+      expect(result).not.toContain(`\\href{${url}}{${url}}`)
+    })
+
+    it('wraps project entries in the page-break-aware command', () => {
+      resume.content.projects = [
+        {
+          name: 'Short project',
+          description: 'Project Description',
+          startDate: '2025-03',
+          endDate: '2025-06',
+          url: '',
+          summary: 'A short project summary.',
+          keywords: [],
+        },
+      ]
+
+      renderer = new JakeRenderer(resume, layoutIndex)
+
+      expect(renderer.renderProjects()).toContain('\\yamlresumeKeepEntry{')
+      expect(renderer.renderPreamble()).toContain(
+        '\\newcommand{\\yamlresumeKeepEntry}[1]'
+      )
+    })
   })
 
   describe('renderInterests', () => {

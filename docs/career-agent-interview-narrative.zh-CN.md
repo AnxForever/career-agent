@@ -1,5 +1,7 @@
 # Career Agent 开发叙事与问题记录
 
+> **2026-11-01 范围提示：**本文原有自述和指标是 2026-09 的历史工作流快照，不应原样作为当前简历材料。RA-028 求职闭环和 [RA-029 岗位 Agent](./career-agent-runtime.zh-CN.md) 已实现本机开发版，包含模型工具选择、持久会话和新的真实合成评估。当前简历表述、五分钟演示和追问准备见 [项目作品记录](./career-agent-portfolio.zh-CN.md)，以下保留原有工作流开发历史。
+
 > 用途：项目复盘与面试复述。每个结论都指回仓库里的文档、测试或提交；没有来源的话不写。
 > 最后复核：2026-09-22。状态词汇沿用路线图：`Idea / Planned / Implemented / Enabled / Operational`。
 > 本文不含候选人真实数据、API Key、原始模型 completion。数字口径见 `node scripts/project-metrics.mjs`。
@@ -39,8 +41,7 @@ poller 捡起释放和迟到的任务。Human-in-the-loop：缺关键事实时�
 禁止出现的 warning；campaign 做重复采样并报 Wilson 区间；盲化人评契约只收分类和 issue code。
 报告只存 case ID、布尔断言、耗时和稳定失败码，不存输入、简历或 completion。
 
-**交付状态。** 全部 `Implemented for development`。真实 Provider 通道打通，质量与稳定性
-未达 `Operational`。已部署到一台个人服务器（Nginx + systemd + SQLite）。
+**交付状态（历史口径）。** `Implemented for development`；真实 Provider 通道曾打通，质量与稳定性未达 `Operational`。旧记录曾写“一台个人服务器（Nginx + systemd + SQLite）”，本轮没有核对该主机，不能据此声称当前版本已公开上线；当前发布状态以 RA-024 及目标主机验收为准。
 
 ## 3. 白板图
 

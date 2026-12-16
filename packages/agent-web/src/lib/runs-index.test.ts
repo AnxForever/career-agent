@@ -43,10 +43,12 @@ vi.stubGlobal('localStorage', {
 import {
   loadRunIndex,
   type RunIndexEntry,
+  removeRunIndexEntry,
+  runIndexStorageKey,
   updateRunStatus,
   upsertRunIndexEntry,
 } from '@/lib/runs-index'
-import { RUNS_STORAGE_KEY } from '@/lib/settings'
+import { RUNS_STORAGE_KEY, RUNS_STORAGE_PREFIX } from '@/lib/settings'
 
 function entry(
   id: string,
@@ -100,9 +102,87 @@ describe('run index', () => {
     expect(loadRunIndex()[0]?.lastStatus).toBe('failed')
   })
 
+  it('removes only the requested run in the selected backend and user scope', () => {
+    store.clear()
+    const ada = { backendUrl: 'https://api.example/v1', userId: 'ada' }
+    const grace = { backendUrl: 'https://api.example/v1', userId: 'grace' }
+    upsertRunIndexEntry(entry('shared-visible-id'), undefined, ada)
+    upsertRunIndexEntry(entry('other-ada-run'), undefined, ada)
+    upsertRunIndexEntry(entry('shared-visible-id'), undefined, grace)
+
+    const remaining = removeRunIndexEntry('shared-visible-id', undefined, ada)
+
+    expect(remaining).toEqual([entry('other-ada-run')])
+    expect(loadRunIndex(ada)).toEqual(remaining)
+    expect(loadRunIndex(grace)).toEqual([entry('shared-visible-id')])
+  })
+
   it('leaves unknown run ids untouched', () => {
     store.clear()
     const index = upsertRunIndexEntry(entry('a'))
     expect(updateRunStatus('missing', 'failed', index)).toEqual(index)
+  })
+
+  it('strips credentials, query, and fragment from scoped storage keys', () => {
+    const first = runIndexStorageKey({
+      backendUrl: 'https://alice:secret@api.example/v1/?token=private#section',
+      userId: 'user/42',
+    })
+    const second = runIndexStorageKey({
+      backendUrl: 'https://api.example/v1',
+      userId: 'user/42',
+    })
+
+    expect(first).toBe(second)
+    expect(first.startsWith(RUNS_STORAGE_PREFIX)).toBe(true)
+    expect(first).not.toContain('alice')
+    expect(first).not.toContain('secret')
+    expect(first).not.toContain('private')
+    expect(first).not.toContain('section')
+  })
+
+  it('uses separate scoped keys for backend paths and viewer identities', () => {
+    const base = { backendUrl: 'https://api.example/v1' }
+    const anonymous = runIndexStorageKey(base)
+
+    expect(runIndexStorageKey({ ...base, userId: 'ada' })).not.toBe(anonymous)
+    expect(runIndexStorageKey({ ...base, userId: 'grace' })).not.toBe(
+      runIndexStorageKey({ ...base, userId: 'ada' })
+    )
+    expect(
+      runIndexStorageKey({ backendUrl: 'https://api.example/v2' })
+    ).not.toBe(anonymous)
+    expect(
+      runIndexStorageKey({ backendUrl: 'https://other.example/v1' })
+    ).not.toBe(anonymous)
+  })
+
+  it('does not migrate the legacy global index into a scoped viewer', () => {
+    store.clear()
+    const legacy = [entry('legacy-run')]
+    store.set(RUNS_STORAGE_KEY, JSON.stringify(legacy))
+    const scope = { backendUrl: 'https://api.example/v1', userId: 'ada' }
+
+    expect(loadRunIndex()).toEqual(legacy)
+    expect(loadRunIndex(scope)).toEqual([])
+
+    const scoped = upsertRunIndexEntry(entry('scoped-run'), undefined, scope)
+    expect(scoped).toEqual([entry('scoped-run')])
+    expect(loadRunIndex(scope)).toEqual(scoped)
+    expect(loadRunIndex()).toEqual(legacy)
+  })
+
+  it('reads, upserts, and updates only the selected backend and user scope', () => {
+    store.clear()
+    const ada = { backendUrl: 'https://api.example/v1', userId: 'ada' }
+    const grace = { backendUrl: 'https://api.example/v1', userId: 'grace' }
+    upsertRunIndexEntry(entry('ada-run'), undefined, ada)
+    upsertRunIndexEntry(entry('grace-run'), undefined, grace)
+
+    const updatedAda = updateRunStatus('ada-run', 'completed', undefined, ada)
+    expect(updatedAda).toEqual([
+      { ...entry('ada-run'), lastStatus: 'completed' },
+    ])
+    expect(loadRunIndex(grace)).toEqual([entry('grace-run')])
   })
 })

@@ -1,0 +1,80 @@
+{
+  "retrieved": "2026-11-14",
+  "purpose": "Career Agent resume studio frontend redesign",
+  "selectionEvidence": "User's local 2026-10-23 complete 401-Star snapshot and source catalog; parent task checked the live Stars/design list separately on 2026-11-14.",
+  "sources": [
+    {
+      "library": "sortui/ui",
+      "commit": "664a42e05aef13fee59c8da5209eef3ef9a84d4f",
+      "license": "MIT",
+      "copyright": "2026 SortUI",
+      "status": "public upstream source fetched at the pinned commit on 2026-11-14",
+      "components": [
+        {
+          "local": "sortui-prompt-input.tsx",
+          "upstream": [
+            "registry/blocks/prompt-input-01/components/prompt-input.tsx",
+            "registry/blocks/chat-welcome-01/components/chat-welcome.tsx"
+          ],
+          "reuse": "Actual prompt/welcome block JSX composition. Text and attachment state moved to the existing conversation owner; files are validated by the owner before being accepted; successful submission does not clear local inputs implicitly; source IME protection strengthened with composition events; unsupported tool, model and microphone controls omitted; compact source attachment chips retained.",
+          "urls": [
+            "https://github.com/sortui/ui/blob/664a42e05aef13fee59c8da5209eef3ef9a84d4f/registry/blocks/prompt-input-01/components/prompt-input.tsx",
+            "https://github.com/sortui/ui/blob/664a42e05aef13fee59c8da5209eef3ef9a84d4f/registry/blocks/chat-welcome-01/components/chat-welcome.tsx"
+          ]
+        },
+        {
+          "local": "sortui-input-group.tsx",
+          "upstream": ["components/ui/input-group.tsx"],
+          "reuse": "Vendored compound input-group implementation; local imports, existing Nova primitives and semantic theme tokens; removed the owned textarea border so the group's source outline remains the single frame; kept the textarea transparent while disabled to avoid a second inset surface during task restoration; retained supplemental pointer focus behavior and keyboard-accessible child controls.",
+          "urls": [
+            "https://github.com/sortui/ui/blob/664a42e05aef13fee59c8da5209eef3ef9a84d4f/components/ui/input-group.tsx"
+          ]
+        },
+        {
+          "local": "sortui-attachment.tsx",
+          "upstream": ["components/ui/attachment.tsx"],
+          "reuse": "Vendored compound attachment source, local imports, existing Base UI primitives and Nova Button; the current prompt uses idle file rows only, without simulated upload progress.",
+          "urls": [
+            "https://github.com/sortui/ui/blob/664a42e05aef13fee59c8da5209eef3ef9a84d4f/components/ui/attachment.tsx"
+          ]
+        },
+        {
+          "local": "sortui-diff-view.tsx",
+          "upstream": ["components/ui/diff.tsx"],
+          "reuse": "Narrow split-pane and added/removed prose-row presentation adapted from the source. Whole-field before/after comparison only; no line-diff engine, word diff, semantic analysis, code syntax highlighting, per-hunk accept or Shiki runtime. Batch acceptance remains in the existing controller. Responsive columns follow the comparison container width so narrow Agent panes stack before/after text without altering acceptance semantics.",
+          "urls": [
+            "https://github.com/sortui/ui/blob/664a42e05aef13fee59c8da5209eef3ef9a84d4f/components/ui/diff.tsx"
+          ]
+        }
+      ],
+      "licenseUrl": "https://github.com/sortui/ui/blob/664a42e05aef13fee59c8da5209eef3ef9a84d4f/LICENSE"
+    },
+    {
+      "library": "flohoeller/affectui",
+      "commit": "46721aa59276d97927a8cb89ee898027b637834d",
+      "license": "MIT",
+      "copyright": "2026 Florian Höller (adfects)",
+      "status": "These clean components remain in the public free source at the pinned commit. The README marks other items, such as Agent Tree and Trace Waterfall, Pro; those are not copied.",
+      "components": [
+        {
+          "local": "affect-thinking-loader.tsx",
+          "upstream": ["components/thinking-loader-clean.tsx"],
+          "reuse": "Vendored self-contained DOM/CSS animation and responsive width measurement; default phases reduced to one honest processing label; integration must supply the reported phase explicitly; semantic output element, decorative SVG aria-hidden, current-label measurement guard, and existing light/dark semantic palette.",
+          "urls": [
+            "https://github.com/flohoeller/affectui/blob/46721aa59276d97927a8cb89ee898027b637834d/components/thinking-loader-clean.tsx"
+          ]
+        },
+        {
+          "local": "affect-tool-call-card.tsx",
+          "upstream": ["components/tool-call-card-clean.tsx"],
+          "reuse": "Vendored self-contained tool card, disclosure group, copy and reduced-motion behavior; Chinese labels, existing semantic palette, prose wrapping, semantic output announcements, stable React child keys, ResizeObserver guard and failure-safe clipboard cleanup/focus restoration. Integration shows only actual returned summaries and statuses; unknown durations stay absent; no new chat/runtime dependency.",
+          "urls": [
+            "https://github.com/flohoeller/affectui/blob/46721aa59276d97927a8cb89ee898027b637834d/components/tool-call-card-clean.tsx"
+          ]
+        }
+      ],
+      "licenseUrl": "https://github.com/flohoeller/affectui/blob/46721aa59276d97927a8cb89ee898027b637834d/LICENSE"
+    }
+  ],
+  "verificationBoundary": "Pristine upstream source and MIT terms were inspected. Source behavior and focused local component tests are checked separately; a passing component test is not browser visual acceptance or successful real-model delivery."
+}

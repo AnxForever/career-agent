@@ -26,12 +26,14 @@ import { spawn } from 'node:child_process'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import {
+  MAX_LOCAL_API_STARTUP_TIMEOUT_MS,
+  resolveLocalApiStartupTimeoutMs,
+} from './local-app-startup.mjs'
+
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const serverEntry = join(
-  repositoryRoot,
-  'packages/resume-agent-api/dist/server.js'
-)
-const processTimeoutMs = 15_000
+const serverEntry = join(repositoryRoot, 'scripts/local-api-child.mjs')
+const processStopTimeoutMs = 15_000
 
 function runtimeEnvironment(databasePath, overrides) {
   const environment = {
@@ -43,33 +45,87 @@ function runtimeEnvironment(databasePath, overrides) {
     PORT: '0',
     ...overrides,
   }
-  for (const name of ['LANG', 'LC_ALL', 'PATH', 'TZ']) {
-    if (process.env[name]) environment[name] = process.env[name]
+  for (const name of [
+    'LANG',
+    'LC_ALL',
+    'PATH',
+    'TZ',
+    'SystemRoot',
+    'WINDIR',
+    'COMSPEC',
+    'PATHEXT',
+    'USERPROFILE',
+    'APPDATA',
+    'LOCALAPPDATA',
+    'TEMP',
+    'TMP',
+  ]) {
+    if (!environment[name] && process.env[name])
+      environment[name] = process.env[name]
   }
   return environment
 }
 
 export async function startLocalApiProcess(
   databasePath,
-  environmentOverrides = {}
+  environmentOverrides = {},
+  { startupTimeoutMs = resolveLocalApiStartupTimeoutMs() } = {}
 ) {
-  const child = spawn(process.execPath, [serverEntry], {
+  return startChildProcessUntilReady({
+    command: process.execPath,
+    args: [serverEntry],
     cwd: repositoryRoot,
     env: runtimeEnvironment(databasePath, environmentOverrides),
-    stdio: ['ignore', 'pipe', 'pipe'],
+    readinessPattern:
+      /YAMLResume agent API listening on (http:\/\/127\.0\.0\.1:\d+)/,
+    startupTimeoutMs,
+    processLabel: 'Local API',
+    ipc: true,
+  })
+}
+
+export async function startChildProcessUntilReady({
+  command,
+  args,
+  cwd,
+  env,
+  readinessPattern,
+  startupTimeoutMs = resolveLocalApiStartupTimeoutMs(),
+  processLabel,
+  ipc = false,
+}) {
+  if (
+    !Number.isSafeInteger(startupTimeoutMs) ||
+    startupTimeoutMs < 1 ||
+    startupTimeoutMs > MAX_LOCAL_API_STARTUP_TIMEOUT_MS
+  ) {
+    throw new Error(
+      `Startup timeout must be an integer from 1 to ${MAX_LOCAL_API_STARTUP_TIMEOUT_MS} milliseconds.`
+    )
+  }
+
+  const child = spawn(command, args, {
+    cwd,
+    env,
+    stdio: ipc ? ['ignore', 'pipe', 'pipe', 'ipc'] : ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
   })
   let startupOutput = ''
-  let startupError = ''
 
   try {
     const url = await new Promise((resolveReady, rejectReady) => {
       const timeout = setTimeout(() => {
         finish(
           rejectReady,
-          new Error('Local API did not become ready in time.')
+          new Error(
+            `${processLabel} did not become ready within ${startupTimeoutMs} ms.`
+          )
         )
-      }, processTimeoutMs)
+      }, startupTimeoutMs)
+      let settled = false
       const finish = (callback, value) => {
+        if (settled) return
+        settled = true
         clearTimeout(timeout)
         child.stdout.off('data', onOutput)
         child.stderr.off('data', onErrorOutput)
@@ -79,25 +135,18 @@ export async function startLocalApiProcess(
       }
       const onOutput = (chunk) => {
         startupOutput = `${startupOutput}${chunk}`.slice(-4_096)
-        const match = startupOutput.match(
-          /YAMLResume agent API listening on (http:\/\/127\.0\.0\.1:\d+)/
-        )
+        const match = startupOutput.match(readinessPattern)
         if (match?.[1]) finish(resolveReady, match[1])
       }
-      const onErrorOutput = (chunk) => {
-        startupError = `${startupError}${chunk}`.slice(-4_096)
-      }
+      const onErrorOutput = () => {}
       const onError = () => {
-        finish(rejectReady, new Error('Local API process could not start.'))
+        finish(rejectReady, new Error(`${processLabel} could not start.`))
       }
       const onExit = (code) => {
-        const detail = startupError.trim() || startupOutput.trim()
         finish(
           rejectReady,
           new Error(
-            `Local API exited before readiness (code ${code ?? 'unknown'})${
-              detail ? `: ${detail}` : '.'
-            }`
+            `${processLabel} exited before readiness (code ${code ?? 'unknown'}).`
           )
         )
       }
@@ -111,20 +160,28 @@ export async function startLocalApiProcess(
     child.stderr.resume()
     return { child, url }
   } catch (error) {
-    await stopLocalApiProcess(child).catch(() => undefined)
+    if (child.pid !== undefined) {
+      await stopLocalApiProcess(child, 'SIGTERM', processLabel).catch(
+        () => undefined
+      )
+    }
     throw error
   }
 }
 
-export async function stopLocalApiProcess(child, signal = 'SIGTERM') {
+export async function stopLocalApiProcess(
+  child,
+  signal = 'SIGTERM',
+  processLabel = 'Local API'
+) {
   if (child.exitCode !== null || child.signalCode !== null) {
     return { code: child.exitCode, signal: child.signalCode }
   }
   return new Promise((resolveExit, rejectExit) => {
     const timeout = setTimeout(() => {
       if (signal !== 'SIGKILL') child.kill('SIGKILL')
-      rejectExit(new Error('Local API did not stop in time.'))
-    }, processTimeoutMs)
+      rejectExit(new Error(`${processLabel} did not stop in time.`))
+    }, processStopTimeoutMs)
     const finish = (callback, value) => {
       clearTimeout(timeout)
       child.off('error', onError)
@@ -139,11 +196,17 @@ export async function stopLocalApiProcess(child, signal = 'SIGTERM') {
       }
       finish(
         rejectExit,
-        new Error(`Local API stopped unexpectedly (code ${code ?? 'unknown'}).`)
+        new Error(
+          `${processLabel} stopped unexpectedly (code ${code ?? 'unknown'}).`
+        )
       )
     }
     child.once('error', onError)
     child.once('exit', onExit)
-    child.kill(signal)
+    if (child.connected && signal !== 'SIGKILL') {
+      child.send({ type: 'local-app:stop' }, (error) => {
+        if (error && child.exitCode === null) child.kill(signal)
+      })
+    } else child.kill(signal)
   })
 }

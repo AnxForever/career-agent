@@ -25,7 +25,7 @@
 import { capitalize } from 'lodash-es'
 
 import type { LatexLayout } from '@/models'
-import { joinNonEmptyString, showIf } from '@/utils'
+import { isEmptyValue, joinNonEmptyString, showIf } from '@/utils'
 import { Renderer } from '../base'
 import { DEFAULT_LINE_SPACING, LINE_SPACING_MAP } from './constants'
 import { normalizeUnit } from './preamble'
@@ -34,6 +34,182 @@ import { normalizeUnit } from './preamble'
  * Base class for LaTeX renderers.
  */
 export abstract class LatexRenderer extends Renderer {
+  /** Opt-in Agent presentation; native template output stays unchanged. */
+  protected get professionalPresentation(): boolean {
+    return (
+      (this.resume.layouts?.[this.layoutIndex] as LatexLayout)?.advanced
+        ?.presentation === 'professional'
+    )
+  }
+
+  protected get entrySeparator(): string {
+    return this.professionalPresentation
+      ? '\n\n\\par\\addvspace{6pt}\n\n'
+      : '\n\n'
+  }
+
+  /** Format only computed date labels, never source facts or URL destinations. */
+  protected presentationDate(value?: string): string {
+    const text = value ?? ''
+    return this.professionalPresentation && this.isCJKResume()
+      ? text.replace(
+          /(\d{4})\s*年\s*(\d{1,2})\s*月/g,
+          (_, year, month) => `${year}.${month.padStart(2, '0')}`
+        )
+      : text
+  }
+
+  protected breakableKeywords(value?: string): string {
+    const text = value ?? ''
+    return this.professionalPresentation
+      ? text.replace(/([、，,;；])/g, '$1\\allowbreak{}')
+      : text
+  }
+
+  protected renderKeywordLine(
+    label: string,
+    colon: string,
+    keywords: string
+  ): string {
+    return this.professionalPresentation
+      ? `{\\small\\color{black!70}${label}${colon}${keywords}}`
+      : `\\textbf{${label}}${colon}${keywords}`
+  }
+
+  protected professionalProjectLink(url: string): string {
+    const chinese = this.resume.locale?.language?.startsWith('zh-')
+    return isEmptyValue(url)
+      ? ''
+      : `\\href{${url}}{{\\normalfont\\small ${chinese ? '项目链接' : 'Project link'}}}`
+  }
+
+  /** Shared restrained header for the explicit professional profile. */
+  protected renderProfessionalHeader(profiles = ''): string {
+    const { basics, location } = this.resume.content
+    if (isEmptyValue(basics?.name)) return ''
+    const layout = this.resume.layouts?.[this.layoutIndex] as LatexLayout
+    const chinese = this.resume.locale?.language?.startsWith('zh-')
+    const align =
+      layout?.advanced?.headerAlignment === 'left'
+        ? '\\raggedright'
+        : '\\centering'
+    const contacts = [
+      location?.computed?.fullAddress,
+      basics.phone,
+      !isEmptyValue(basics.email)
+        ? `\\href{mailto:${basics.email}}{${basics.email}}`
+        : '',
+      !isEmptyValue(basics.url)
+        ? `\\href{${basics.url}}{${chinese ? '个人主页' : 'Website'}}`
+        : '',
+    ]
+      .filter((value) => !isEmptyValue(value))
+      .join('\\quad|\\quad ')
+    return joinNonEmptyString(
+      [
+        `\\noindent\\begin{minipage}{\\textwidth}\n${align}`,
+        `{\\fontsize{24}{28}\\selectfont\\bfseries ${basics.name}}\\par\\vspace{4pt}`,
+        !isEmptyValue(basics.headline)
+          ? `{\\fontsize{12}{16}\\selectfont ${basics.headline}}\\par\\vspace{6pt}`
+          : '',
+        !isEmptyValue(contacts)
+          ? `{\\fontsize{9.5}{13}\\selectfont ${contacts}}\\par`
+          : '',
+        !isEmptyValue(profiles)
+          ? `\\vspace{3pt}{\\small ${profiles}}\\par`
+          : '',
+        '\\end{minipage}\\par\\vspace{6pt}',
+      ],
+      '\n'
+    )
+  }
+
+  protected renderProfessionalListConfig(): string {
+    return this.professionalPresentation
+      ? `% Professional lists use body-font bullets, not private icon glyphs
+${this.isCJKResume() ? '\\xeCJKsetup{CheckSingle=true}\n' : ''}\\setlist[itemize]{label=\\textbullet,leftmargin=1.25em,itemsep=2pt,parsep=0pt,topsep=3pt}`
+      : ''
+  }
+
+  /**
+   * A list of ungrouped skills is prose, not a table of empty categories.
+   * Leave mixed/qualified entries to each template's existing presentation.
+   */
+  protected renderNameOnlySkills(): string | undefined {
+    const skills = this.resume.content.skills
+    if (
+      isEmptyValue(skills) ||
+      skills.some(
+        ({ level, keywords }) => !isEmptyValue(level) || !isEmptyValue(keywords)
+      )
+    ) {
+      return undefined
+    }
+
+    return skills
+      .map(({ name }) =>
+        name.replace(/[A-Za-z0-9]{16,}/g, (word) =>
+          (word.match(/.{1,12}/g) ?? [word]).join('\\allowbreak{}')
+        )
+      )
+      .join(' \\textbullet{} ')
+  }
+
+  /** Return only a safe, explicitly configured hexadecimal accent. */
+  protected get themeColorHex(): string | undefined {
+    const layout = this.resume.layouts?.[this.layoutIndex] as LatexLayout
+    const color = layout?.theme?.color
+    return typeof color === 'string' && /^#[0-9a-fA-F]{6}$/.test(color)
+      ? color.slice(1).toUpperCase()
+      : undefined
+  }
+
+  /**
+   * Render a short visible label for project URLs while retaining the complete
+   * destination in the PDF link annotation.
+   */
+  protected compactProjectUrl(url: string): string {
+    const maxLabelLength = 48
+    if (url.length <= maxLabelLength) {
+      return url
+    }
+
+    try {
+      const parsed = new URL(url)
+      const candidate = `${parsed.host}/...`
+
+      if (candidate.length <= maxLabelLength) {
+        return candidate
+      }
+
+      return `${parsed.host.slice(0, maxLabelLength - 3)}...`
+    } catch {
+      return `${url.slice(0, maxLabelLength - 3)}...`
+    }
+  }
+
+  /**
+   * Keep a project entry together when it fits on a page, but allow entries
+   * taller than a page to break naturally across pages.
+   */
+  protected renderKeepEntryConfig(): string {
+    return `% Keep project entries together when they fit on a page
+\\newsavebox{\\yamlresumeentrybox}
+\\newlength{\\yamlresumeentryheight}
+\\newcommand{\\yamlresumeKeepEntry}[1]{%
+  \\par
+  \\setbox\\yamlresumeentrybox=\\vbox{#1}%
+  \\setlength{\\yamlresumeentryheight}{\\dimexpr\\ht\\yamlresumeentrybox+\\dp\\yamlresumeentrybox\\relax}%
+  \\ifdim\\yamlresumeentryheight<\\textheight
+    \\ifdim\\dimexpr\\pagegoal-\\pagetotal\\relax<\\yamlresumeentryheight
+      \\newpage
+    \\fi
+  \\fi
+  \\nointerlineskip
+  \\unvbox\\yamlresumeentrybox
+}`
+  }
+
   /**
    * Check if the resume is a CJK resume.
    */
@@ -132,6 +308,26 @@ ${fontList
    * Render the LaTeX packages for CJK support
    */
   protected renderCTeXConfig(): string {
+    const layout = this.resume.layouts?.[this.layoutIndex] as LatexLayout
+    const family = layout?.typography?.cjkFontFamily
+    const mainFont =
+      family === 'serif' ? 'Noto Serif CJK SC' : 'Noto Sans CJK SC'
+    const cjkFontConfig =
+      family === 'serif'
+        ? `\\IfFontExistsTF{${mainFont}}{
+  \\setCJKmainfont{${mainFont}}
+}{
+  \\IfFontExistsTF{SimSun}{\\setCJKmainfont{SimSun}}{}
+}`
+        : family === 'sans'
+          ? `\\IfFontExistsTF{${mainFont}}{
+  \\setCJKmainfont{${mainFont}}
+}{
+  \\IfFontExistsTF{Microsoft YaHei}{\\setCJKmainfont{Microsoft YaHei}}{}
+}`
+          : `\\IfFontExistsTF{Noto Sans CJK SC}{
+  \\setCJKmainfont{Noto Sans CJK SC}
+}{}`
     return `%% CTeX
 % CJK support, used to show CJK characters in the resume
 %
@@ -145,13 +341,9 @@ ${fontList
 % - http://ctan.mirrorcatalogs.com/language/chinese/ctex/ctex.pdf
 \\usepackage[UTF8, heading=false, punct=kaiming, scheme=plain, space=auto]{ctex}
 
-% The CJK body font is sans. A resume is read on screen far more often than it
-% is printed, and a serif CJK face is markedly harder to read at 10pt on a
-% display. The serif face stays available as the monospace CJK font so a layout
-% can still ask for it explicitly.
-\\IfFontExistsTF{Noto Sans CJK SC}{
-  \\setCJKmainfont{Noto Sans CJK SC}
-}{}
+% Sans is the default for screen reading. Explicit serif presets opt into a
+% different CJK body face, with local-font fallback and no remote font fetch.
+${cjkFontConfig}
 \\IfFontExistsTF{Noto Serif CJK SC}{
   \\setCJKmonofont{Noto Serif CJK SC}
 }{}`

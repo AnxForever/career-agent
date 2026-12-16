@@ -28,7 +28,11 @@
     "test": "vitest --run",
     "test:cov": "vitest --coverage --run",
     "test:watch": "vitest",
-    "eval:rag": "tsx scripts/eval-rag.ts"
+    "eval:rag": "tsx scripts/eval-rag.ts",
+    "harness:demo": "tsx scripts/harness-demo.ts",
+    "workflow:demo": "tsx scripts/workflow-demo.ts",
+    "approval:demo": "tsx scripts/approval-demo.ts",
+    "telemetry:demo": "tsx scripts/telemetry-demo.ts"
   },
   "dependencies": {
     "tslib": "^2.8.1",

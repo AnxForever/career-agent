@@ -46,6 +46,8 @@ type LatexTypography = {
   fontSize?: LatexFontSize
   /** A comma-separated list of font families to use. */
   fontFamily?: string
+  /** The CJK body-font family; omitted preserves the renderer default. */
+  cjkFontFamily?: 'sans' | 'serif'
   /** Line spacing for the document (e.g., "tight", "normal", "relaxed"). */
   lineSpacing?: LineSpacing
   /** Link styling settings. */
@@ -65,6 +67,10 @@ type LatexAdvanced = {
   showIcons?: boolean
   /** Whether to show proficiency levels next to skills. */
   showSkillLevels?: boolean
+  /** Header placement for article-based templates; defaults to center. */
+  headerAlignment?: 'left' | 'center'
+  /** Optional presentation profile; omitted preserves the native template. */
+  presentation?: 'professional'
 }
 
 /**
@@ -89,6 +95,11 @@ export type LatexLayout = {
   sections?: Sections
   /** Defines the selected template. */
   template?: LatexTemplate
+  /** An explicitly selected presentation theme; omitted preserves defaults. */
+  theme?: {
+    /** A six-digit hexadecimal accent color, for example #244F73. */
+    color?: string
+  }
   /** Defines typography settings for document formatting. */
   typography?: LatexTypography
   /** Defines advanced configuration options. */

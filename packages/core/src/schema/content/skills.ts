@@ -39,10 +39,10 @@ export const SkillNameSchema = NameSchema('name').describe(
  */
 export const SkillItemSchema = z.object({
   // required fields
-  level: LevelOptionSchema,
   name: SkillNameSchema,
 
   // optional fields
+  level: LevelOptionSchema.optional(),
   keywords: nullifySchema(KeywordsSchema),
 })
 

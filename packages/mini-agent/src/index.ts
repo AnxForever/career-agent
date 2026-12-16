@@ -33,6 +33,82 @@ export type {
 } from './contracts'
 export type { AgentErrorCode, AgentErrorScope } from './errors'
 export { AgentError } from './errors'
+export type {
+  ApprovalDecision,
+  ApprovalRecord,
+  ApprovalRequest,
+  ApprovalStatus,
+  ApprovalStore,
+  ApprovalSummary,
+} from './harness/approval'
+export {
+  APPROVAL_RECORD_VERSION,
+  APPROVAL_STATUSES,
+  ApprovalGate,
+  ApprovalPendingError,
+  ApprovalRejectedError,
+  approvalRequestId,
+  FileApprovalStore,
+} from './harness/approval'
+export type { ResumeRunOptions, StartRunOptions } from './harness/run'
+export { resumeRun, runWithCheckpoint } from './harness/run'
+export type {
+  HarnessStoreErrorCode,
+  RunRecord,
+  RunStatus,
+  RunStore,
+  RunSummary,
+} from './harness/store'
+export {
+  FileRunStore,
+  HarnessStoreError,
+  RUN_RECORD_VERSION,
+  RUN_STATUSES,
+} from './harness/store'
+export type {
+  TelemetryEvent,
+  TelemetryEventType,
+  TelemetryFields,
+  TelemetryRecorderOptions,
+  TelemetryStore,
+  TelemetryTimeline,
+  TextProbe,
+  ToolUsage,
+} from './harness/telemetry'
+export {
+  attachAgentTelemetry,
+  attachWorkflowTelemetry,
+  DEFAULT_SAMPLE_RATE,
+  FileTelemetryStore,
+  MAX_TELEMETRY_TEXT,
+  probeText,
+  redactFields,
+  redactText,
+  replayTelemetry,
+  TELEMETRY_VERSION,
+  TelemetryRecorder,
+  telemetryEventSchema,
+} from './harness/telemetry'
+export type {
+  JsonValue,
+  ResumeWorkflowOptions,
+  StartWorkflowOptions,
+  WorkflowDefinition,
+  WorkflowEvent,
+  WorkflowRecord,
+  WorkflowStage,
+  WorkflowStageContext,
+  WorkflowStatus,
+  WorkflowStore,
+  WorkflowSummary,
+} from './harness/workflow'
+export {
+  FileWorkflowStore,
+  resumeWorkflow,
+  runWorkflow,
+  WORKFLOW_RECORD_VERSION,
+  WORKFLOW_STATUSES,
+} from './harness/workflow'
 export type { OpenAICompatibleConfig } from './llm/openai-tools'
 export {
   createAdapterFromEnv,
@@ -45,9 +121,11 @@ export {
   toolStep,
 } from './llm/scripted'
 export type {
+  AgentCheckpointState,
   AgentEvent,
   AgentOptions,
   AgentResult,
+  AgentResumeState,
   AgentStopReason,
 } from './loop'
 export { DEFAULT_MAX_STEPS, DEFAULT_MAX_TOOL_CALLS, runAgent } from './loop'

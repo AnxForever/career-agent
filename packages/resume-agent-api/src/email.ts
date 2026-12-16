@@ -27,9 +27,8 @@
  *
  * The auth service talks to an `AuthEmailPort` and knows nothing about mail
  * transports; this is the adapter that turns that port into real email. When
- * no SMTP settings are present the service keeps its default logging port, so
- * a development or single-operator install still works — the link lands in the
- * server log instead of an inbox.
+ * no SMTP settings are present the default port reports unavailable delivery
+ * without logging bearer links. Public deployments require a real transport.
  */
 
 import { createTransport, type Transporter } from 'nodemailer'
@@ -127,6 +126,7 @@ export function createSmtpEmailPort(
       host: config.host,
       port: config.port,
       secure: config.secure,
+      requireTLS: !config.secure,
       auth: { user: config.user, pass: config.pass },
       // Bounded so a sick mail server cannot hold a request open. The reset
       // request itself already answered 204 by the time this runs.

@@ -1616,19 +1616,6 @@
               "items": {
                 "type": "object",
                 "properties": {
-                  "level": {
-                    "type": "string",
-                    "enum": [
-                      "Novice",
-                      "Beginner",
-                      "Intermediate",
-                      "Advanced",
-                      "Expert",
-                      "Master"
-                    ],
-                    "title": "Level option",
-                    "description": "A predefined option from the available level choices."
-                  },
                   "name": {
                     "type": "string",
                     "minLength": 2,
@@ -1641,6 +1628,19 @@
                       "Jane Smith",
                       "Dr. Robert John"
                     ]
+                  },
+                  "level": {
+                    "type": "string",
+                    "enum": [
+                      "Novice",
+                      "Beginner",
+                      "Intermediate",
+                      "Advanced",
+                      "Expert",
+                      "Master"
+                    ],
+                    "title": "Level option",
+                    "description": "A predefined option from the available level choices."
                   },
                   "keywords": {
                     "title": "[optional] Keywords",
@@ -1674,7 +1674,6 @@
                   }
                 },
                 "required": [
-                  "level",
                   "name"
                 ],
                 "additionalProperties": false
@@ -2654,6 +2653,13 @@
                               }
                             ]
                           },
+                          "cjkFontFamily": {
+                            "type": "string",
+                            "enum": [
+                              "sans",
+                              "serif"
+                            ]
+                          },
                           "lineSpacing": {
                             "title": "[optional] Line spacing option",
                             "description": "A predefined option from the available line spacing choices or `null`.",
@@ -2757,6 +2763,19 @@
                           "showSkillLevels": {
                             "default": true,
                             "type": "boolean"
+                          },
+                          "headerAlignment": {
+                            "type": "string",
+                            "enum": [
+                              "left",
+                              "center"
+                            ]
+                          },
+                          "presentation": {
+                            "type": "string",
+                            "enum": [
+                              "professional"
+                            ]
                           }
                         },
                         "required": [
@@ -3014,6 +3033,23 @@
                                 "type": "null"
                               }
                             ]
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "theme": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "color": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
                           }
                         },
                         "additionalProperties": false

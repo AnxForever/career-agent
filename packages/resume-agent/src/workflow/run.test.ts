@@ -27,15 +27,24 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { describe, expect, it, vi } from 'vitest'
+import { stringify } from 'yaml'
 
 import type { LlmClient } from '@/contracts'
 import { LlmRequestError } from '@/llm/openai-compatible'
 import { renderOdtDocument } from '@/rendering/odt'
+import { DraftValidationError } from '@/validation/resume'
 import { ResumeTailoringAgent } from '@/workflow/agent'
 import {
+  type ClaimedRunTask,
+  type ClaimRunTaskOptions,
+  type DurableRunStore,
   InMemoryRunStore,
+  type RenewRunTaskLeaseOptions,
   ResumeAgentRunService,
+  type RunTask,
+  type RunTaskClaimIdentity,
   type StoredResumeAgentRun,
+  type TaskFencedRunUpdateResult,
 } from '@/workflow/run'
 import { SqliteRunStore } from '@/workflow/sqlite-run-store'
 
@@ -106,6 +115,82 @@ function questionAgent(): ResumeTailoringAgent {
   return new ResumeTailoringAgent(llm)
 }
 
+async function createFileAnswerFixture(runId: string) {
+  const tasks: Array<() => Promise<void>> = []
+  const store = new InMemoryRunStore()
+  let modelCalls = 0
+  const llm: LlmClient = {
+    async completeJson<T>() {
+      modelCalls += 1
+      const data =
+        modelCalls === 1
+          ? {
+              resume: candidate,
+              sourceArtifactIds: ['candidate-source'],
+              questions: [
+                {
+                  field: 'content.basics.name',
+                  question: 'Which file contains your full legal name?',
+                  reason: 'The extracted material never stated it.',
+                  severity: 'blocking',
+                  control: {
+                    type: 'file',
+                    acceptedMediaTypes: ['text/plain', 'application/pdf'],
+                    maxFiles: 2,
+                  },
+                },
+              ],
+              warnings: [],
+            }
+          : {
+              resume: candidate,
+              sourceArtifactIds: ['candidate-source', 'answer-file-1'],
+              questions: [],
+              warnings: [],
+            }
+      return {
+        data: data as T,
+        metadata: {
+          provider: 'fake',
+          model: 'fake-model',
+          durationMs: 1,
+          attempt: 1,
+        },
+      }
+    },
+  }
+  const service = new ResumeAgentRunService(new ResumeTailoringAgent(llm), {
+    store,
+    idFactory: () => runId,
+    schedule: (task) => tasks.push(task),
+  })
+  await service.start({
+    jobDescription: 'We need a TypeScript Engineer.',
+    candidate: {
+      files: [
+        {
+          id: 'candidate-source',
+          filename: 'candidate.txt',
+          mediaType: 'text/plain',
+          text: 'Candidate material without a legal name.',
+        },
+      ],
+    },
+  })
+  await tasks[0]?.()
+  return { service, store, tasks, modelCalls: () => modelCalls }
+}
+
+async function pendingInteractionId(
+  service: ResumeAgentRunService,
+  runId: string
+): Promise<string> {
+  const run = await service.get(runId)
+  const id = run?.interactions?.[0]?.id
+  if (!id) throw new Error(`Run ${runId} is not waiting for input`)
+  return id
+}
+
 class ContendedRunStore extends InMemoryRunStore {
   successfulCompareAndSets = 0
   private blockedReads = 0
@@ -152,7 +237,102 @@ function storedRun(id: string): StoredResumeAgentRun {
   }
 }
 
+class CountingDurableRunStore
+  extends InMemoryRunStore
+  implements DurableRunStore
+{
+  readonly tasks: RunTask[] = []
+
+  async createWithTask(
+    run: StoredResumeAgentRun,
+    task: RunTask
+  ): Promise<boolean> {
+    const created = await this.create(run)
+    if (created) this.tasks.push(structuredClone(task))
+    return created
+  }
+
+  async compareAndSetWithTask(
+    run: StoredResumeAgentRun,
+    _task: RunTask
+  ): Promise<boolean> {
+    return this.compareAndSet(run)
+  }
+
+  async claimNextTask(
+    _options: ClaimRunTaskOptions
+  ): Promise<ClaimedRunTask | undefined> {
+    return undefined
+  }
+
+  async renewTaskLease(
+    _options: RenewRunTaskLeaseOptions
+  ): Promise<ClaimedRunTask | undefined> {
+    return undefined
+  }
+
+  async compareAndSetForTask(
+    _run: StoredResumeAgentRun,
+    _claim: RunTaskClaimIdentity,
+    _now: Date
+  ): Promise<TaskFencedRunUpdateResult> {
+    return 'updated'
+  }
+
+  async acknowledgeTask(
+    _taskId: string,
+    _leaseOwner: string,
+    _attempt: number
+  ): Promise<boolean> {
+    return true
+  }
+
+  async releaseTask(
+    _taskId: string,
+    _leaseOwner: string,
+    _attempt: number,
+    _availableAt?: Date
+  ): Promise<boolean> {
+    return true
+  }
+}
+
+function failingPrepareAgent(error: Error): ResumeTailoringAgent {
+  return {
+    async prepare() {
+      throw error
+    },
+    async complete() {
+      throw new Error('complete should not run after prepare fails')
+    },
+  } as unknown as ResumeTailoringAgent
+}
+
 describe('InMemoryRunStore', () => {
+  it('deletes only terminal runs and prevents late CAS or ID reuse', async () => {
+    const store = new InMemoryRunStore()
+    const queued = storedRun('run-delete-queued')
+    const completed = {
+      ...storedRun('run-delete-completed'),
+      snapshot: {
+        ...storedRun('run-delete-completed').snapshot,
+        status: 'completed' as const,
+      },
+    }
+    const staleWriter = structuredClone(completed)
+
+    expect(await store.create(queued)).toBe(true)
+    expect(await store.deleteTerminalRun(queued.snapshot.id)).toBe(
+      'not_deletable'
+    )
+    expect(await store.create(completed)).toBe(true)
+    expect(await store.deleteTerminalRun(completed.snapshot.id)).toBe('deleted')
+    expect(await store.get(completed.snapshot.id)).toBeUndefined()
+    expect(await store.compareAndSet(staleWriter)).toBe(false)
+    expect(await store.create(completed)).toBe(false)
+    expect(await store.deleteTerminalRun('unknown-run')).toBe('not_found')
+  })
+
   it('creates a run only when its ID does not exist', async () => {
     const store = new InMemoryRunStore()
     const first = storedRun('run-create')
@@ -301,6 +481,87 @@ describe('ResumeAgentRunService', () => {
     expect(completed?.result?.jobSpec.targetTitle).toBe('TypeScript Engineer')
   })
 
+  it('creates one task and schedules once for concurrent same-request starts', async () => {
+    const scheduled: Array<() => Promise<void>> = []
+    const store = new CountingDurableRunStore()
+    const service = new ResumeAgentRunService(fakeAgent(), {
+      store,
+      schedule: (task) => scheduled.push(task),
+    })
+    const request = {
+      jobDescription:
+        'We need a TypeScript Engineer to build reliable systems.',
+      candidate: { resume: candidate },
+    }
+
+    const [first, retry] = await Promise.all([
+      service.start(request, { runId: 'reserved-job-run' }),
+      service.start(request, { runId: 'reserved-job-run' }),
+    ])
+
+    expect(first).toEqual(retry)
+    expect(first.id).toBe('reserved-job-run')
+    expect(store.tasks).toHaveLength(1)
+    expect(scheduled).toHaveLength(1)
+  })
+
+  it('rejects a pre-reserved Run ID when its request does not match', async () => {
+    const service = new ResumeAgentRunService(fakeAgent(), {
+      store: new InMemoryRunStore(),
+      schedule: () => undefined,
+    })
+    const request = {
+      jobDescription:
+        'We need a TypeScript Engineer to build reliable systems.',
+      candidate: { resume: candidate },
+    }
+    await service.start(request, { runId: 'reserved-mismatched-run' })
+
+    await expect(
+      service.start(
+        {
+          ...request,
+          jobDescription:
+            'We need a Python Engineer to build reliable systems.',
+        },
+        { runId: 'reserved-mismatched-run' }
+      )
+    ).rejects.toMatchObject({
+      code: 'run_start_conflict',
+      reason: 'request_mismatch',
+    })
+  })
+
+  it('distinguishes a deleted and tombstoned Run ID from a request conflict', async () => {
+    const store = new InMemoryRunStore()
+    const request = {
+      jobDescription:
+        'We need a TypeScript Engineer to build reliable systems.',
+      candidate: { resume: candidate },
+    }
+    const terminal = {
+      ...storedRun('reserved-deleted-run'),
+      snapshot: {
+        ...storedRun('reserved-deleted-run').snapshot,
+        status: 'completed' as const,
+      },
+      request,
+    }
+    expect(await store.create(terminal)).toBe(true)
+    expect(await store.deleteTerminalRun(terminal.snapshot.id)).toBe('deleted')
+    const service = new ResumeAgentRunService(fakeAgent(), {
+      store,
+      schedule: () => undefined,
+    })
+
+    await expect(
+      service.start(request, { runId: terminal.snapshot.id })
+    ).rejects.toMatchObject({
+      code: 'run_start_conflict',
+      reason: 'id_reserved',
+    })
+  })
+
   it('completes an asynchronous run with an ODT job file', async () => {
     const tasks: Array<() => Promise<void>> = []
     const service = new ResumeAgentRunService(fakeAgent(), {
@@ -362,6 +623,75 @@ describe('ResumeAgentRunService', () => {
     })
     expect(JSON.stringify(failed)).not.toContain('Secret Company')
     expect(JSON.stringify(failed)).not.toContain('private resume content')
+  })
+
+  it('reports candidate validation failure without echoing candidate contents', async () => {
+    const tasks: Array<() => Promise<void>> = []
+    const privateMarker = 'PRIVATE_CANDIDATE_SCHEMA_BODY_90817'
+    const invalidCandidate = {
+      content: {
+        ...candidate.content,
+        basics: { ...candidate.content.basics, summary: privateMarker },
+        projects: [{ name: 'Local API Workbench', description: privateMarker }],
+      },
+      layouts: candidate.layouts,
+    }
+    const llm: LlmClient = {
+      async completeJson() {
+        throw new Error('The candidate should fail before a model call')
+      },
+    }
+    const service = new ResumeAgentRunService(new ResumeTailoringAgent(llm), {
+      idFactory: () => 'run-candidate-schema-invalid',
+      schedule: (task) => tasks.push(task),
+    })
+
+    await service.start({
+      jobDescription: 'A TypeScript engineer builds reliable systems.',
+      candidate: { resume: invalidCandidate },
+    })
+    await tasks[0]?.()
+
+    const failed = await service.get('run-candidate-schema-invalid')
+    expect(failed?.status).toBe('failed')
+    expect(failed?.error).toEqual({
+      code: 'candidate_input_invalid',
+      message: '候选人材料不符合简历必填结构，请检查必填字段后重试。',
+    })
+    expect(JSON.stringify(failed)).not.toContain(privateMarker)
+    expect(JSON.stringify(failed)).not.toContain('startDate is required')
+  })
+
+  it('reports draft validation failure without echoing model output', async () => {
+    const tasks: Array<() => Promise<void>> = []
+    const privateMarker = 'PRIVATE_MODEL_COMPLETION_BODY_73041'
+    const service = new ResumeAgentRunService(
+      failingPrepareAgent(
+        new DraftValidationError(`Generated output contains ${privateMarker}`, {
+          code: 'draft_immutable_fact_changed',
+          path: 'content.projects.0.startDate',
+        })
+      ),
+      {
+        idFactory: () => 'run-draft-validation-failed',
+        schedule: (task) => tasks.push(task),
+      }
+    )
+
+    await service.start({
+      jobDescription: 'A TypeScript engineer builds reliable systems.',
+      candidate: { resume: candidate },
+    })
+    await tasks[0]?.()
+
+    const failed = await service.get('run-draft-validation-failed')
+    expect(failed?.status).toBe('failed')
+    expect(failed?.error).toEqual({
+      code: 'draft_validation_failed',
+      message: '生成草稿未通过结构或事实校验，请核对材料后重试。',
+    })
+    expect(JSON.stringify(failed)).not.toContain(privateMarker)
+    expect(JSON.stringify(failed)).not.toContain('content.projects.0.startDate')
   })
 
   it('preserves a stable input failure on an asynchronous run', async () => {
@@ -560,7 +890,7 @@ describe('ResumeAgentRunService', () => {
     expect(paused?.status).toBe('needs_input')
     expect(paused?.interactions).toEqual([
       expect.objectContaining({
-        id: 'candidate-normalization:1',
+        id: expect.stringMatching(/^question:[0-9a-f]{12}$/),
         field: 'content.basics.name',
         control: expect.objectContaining({ type: 'text' }),
       }),
@@ -569,14 +899,104 @@ describe('ResumeAgentRunService', () => {
     expect(JSON.stringify(paused)).not.toContain('Candidate profile without')
 
     const nextQuestion = await service.answer('run-needs-input', {
-      interactionId: 'candidate-normalization:1',
+      interactionId: paused?.interactions?.[0]?.id as string,
       idempotencyKey: 'answer-first-question',
       value: 'Ada Lovelace',
     })
     expect(nextQuestion.status).toBe('needs_input')
-    expect(nextQuestion.interactions?.[0]?.id).toBe('candidate-normalization:2')
+    expect(nextQuestion.interactions?.[0]?.id).toMatch(
+      /^question:[0-9a-f]{12}$/
+    )
     expect(tasks).toHaveLength(1)
     expect(modelCalls).toBe(1)
+  })
+
+  it('pauses on a material fact conflict and resumes after the answer', async () => {
+    // Two structured materials contradict each other. The merge is
+    // deterministic, so no model call is needed to notice the conflict; the
+    // run must pause before tailoring and accept the chosen value verbatim.
+    const tasks: Array<() => Promise<void>> = []
+    const store = new InMemoryRunStore()
+    let modelCalls = 0
+    const llm: LlmClient = {
+      async completeJson() {
+        modelCalls += 1
+        throw new Error('A structured merge must not call the model')
+      },
+    }
+    const service = new ResumeAgentRunService(new ResumeTailoringAgent(llm), {
+      store,
+      idFactory: () => 'run-material-conflict',
+      schedule: (task) => tasks.push(task),
+    })
+
+    await service.start({
+      jobDescription: 'We need a TypeScript Engineer.',
+      candidate: {
+        files: [
+          {
+            id: 'first-profile',
+            filename: 'first.yaml',
+            mediaType: 'application/yaml',
+            text: stringify({
+              content: {
+                basics: { name: 'Ada Lovelace', phone: '+44 20 7946 0001' },
+                education: [],
+              },
+            }),
+          },
+          {
+            id: 'second-profile',
+            filename: 'second.yaml',
+            mediaType: 'application/yaml',
+            text: stringify({
+              content: {
+                basics: { name: 'Ada Lovelace', phone: '+44 20 7946 0002' },
+                education: [],
+              },
+            }),
+          },
+        ],
+      },
+    })
+    await tasks[0]?.()
+
+    const paused = await service.get('run-material-conflict')
+    expect(paused?.status).toBe('needs_input')
+    const interactionId = paused?.interactions?.[0]?.id
+    expect(interactionId).toMatch(
+      /^conflict:content\.basics\.phone:[0-9a-f]{12}$/
+    )
+    expect(paused?.interactions).toEqual([
+      expect.objectContaining({
+        id: interactionId,
+        field: 'content.basics.phone',
+        severity: 'blocking',
+        control: expect.objectContaining({ type: 'single_choice' }),
+      }),
+    ])
+    expect(modelCalls).toBe(0)
+
+    const resumed = await service.answer('run-material-conflict', {
+      interactionId: interactionId as string,
+      idempotencyKey: 'answer-material-conflict',
+      value: '+44 20 7946 0002',
+    })
+    expect(resumed.status).toBe('analyzing_jd')
+    expect(resumed.interactions).toBeUndefined()
+    // The answered run is scheduled again for job analysis.
+    expect(tasks).toHaveLength(2)
+
+    // The confirmed choice is persisted with the checkpoint so re-ingestion
+    // can re-apply it instead of asking the same question again.
+    const stored = await store.get('run-material-conflict')
+    expect(stored?.checkpoint?.materialDecisions).toEqual([
+      {
+        id: interactionId,
+        field: 'content.basics.phone',
+        value: '+44 20 7946 0002',
+      },
+    ])
   })
 
   it('re-ingests files answered through a file interaction', async () => {
@@ -665,7 +1085,7 @@ describe('ResumeAgentRunService', () => {
     const resumed = await service.answer(
       'run-file-answer',
       {
-        interactionId: 'candidate-normalization:1',
+        interactionId: paused?.interactions?.[0]?.id as string,
         idempotencyKey: 'answer-file-1',
         value: [{ fileId: 'answer-file-1', mediaType: 'text/plain' }],
       },
@@ -693,7 +1113,489 @@ describe('ResumeAgentRunService', () => {
     expect(stored?.checkpoint?.candidate.content.basics.name).toBe(
       'Ada Lovelace'
     )
-    expect(modelCalls).toBe(2)
+    // The re-ingest has two uploaded files and the fake returns no per-file
+    // extraction, so one focused extraction attempt follows the re-normalization.
+    expect(modelCalls).toBe(3)
+  })
+
+  it('reuses a model-question answer when re-ingestion asks it again', async () => {
+    // A model question is not answered by a field patch alone: another answer
+    // may trigger re-normalization from the full material set. The answer must
+    // survive that rebuild while the model asks the same question again.
+    const tasks: Array<() => Promise<void>> = []
+    const store = new InMemoryRunStore()
+    let modelCalls = 0
+    const nameQuestion = {
+      field: 'content.basics.name',
+      question: 'What is your full legal name?',
+      reason: 'The source name must be confirmed.',
+      severity: 'blocking',
+    }
+    const fileQuestion = {
+      field: 'content.education.0.institution',
+      question: 'Which file contains your degree certificate?',
+      reason: 'The source material never stated the institution.',
+      severity: 'blocking',
+      control: {
+        type: 'file',
+        acceptedMediaTypes: ['text/plain'],
+        maxFiles: 1,
+      },
+    }
+    const llm: LlmClient = {
+      async completeJson<T>() {
+        modelCalls += 1
+        if (modelCalls > 2) {
+          throw new Error('The run must not advance past job analysis yet')
+        }
+        return {
+          data: {
+            resume: candidate,
+            sourceArtifactIds: ['candidate-source'],
+            questions:
+              modelCalls === 1 ? [nameQuestion, fileQuestion] : [nameQuestion],
+            warnings: [],
+          } as T,
+          metadata: {
+            provider: 'fake',
+            model: 'fake-model',
+            durationMs: 1,
+            attempt: 1,
+          },
+        }
+      },
+    }
+    const service = new ResumeAgentRunService(new ResumeTailoringAgent(llm), {
+      store,
+      idFactory: () => 'run-model-decision',
+      schedule: (task) => tasks.push(task),
+    })
+
+    await service.start({
+      jobDescription:
+        'We need a TypeScript Engineer to build reliable systems.',
+      candidate: {
+        files: [
+          {
+            id: 'candidate-source',
+            filename: 'candidate.txt',
+            mediaType: 'text/plain',
+            text: 'Candidate material without a legal name.',
+          },
+        ],
+      },
+    })
+    await tasks[0]?.()
+
+    const first = await service.get('run-model-decision')
+    expect(first?.status).toBe('needs_input')
+    const nameInteraction = first?.interactions?.[0]
+    expect(nameInteraction?.field).toBe('content.basics.name')
+    expect(nameInteraction?.id).toMatch(/^question:[0-9a-f]{12}$/)
+
+    await service.answer('run-model-decision', {
+      interactionId: nameInteraction?.id as string,
+      idempotencyKey: 'model-decision-name',
+      value: 'Grace Hopper',
+    })
+
+    const second = await service.get('run-model-decision')
+    const fileInteraction = second?.interactions?.[0]
+    expect(fileInteraction?.control.type).toBe('file')
+
+    const resumed = await service.answer(
+      'run-model-decision',
+      {
+        interactionId: fileInteraction?.id as string,
+        idempotencyKey: 'model-decision-file',
+        value: [{ fileId: 'answer-degree', mediaType: 'text/plain' }],
+      },
+      {
+        candidateFiles: [
+          {
+            id: 'answer-degree',
+            filename: 'degree.txt',
+            mediaType: 'text/plain',
+            text: 'Ada Lovelace graduated from the University of London.',
+          },
+        ],
+      }
+    )
+
+    // The re-normalization produced the same name question; the stored answer
+    // was re-applied instead of asking again, so the run moved on.
+    expect(resumed.status).toBe('analyzing_jd')
+    const stored = await store.get('run-model-decision')
+    expect(stored?.checkpoint?.candidate.content.basics.name).toBe(
+      'Grace Hopper'
+    )
+    expect(stored?.checkpoint?.materialDecisions).toEqual([
+      {
+        id: nameInteraction?.id,
+        field: 'content.basics.name',
+        value: 'Grace Hopper',
+      },
+    ])
+    // The re-ingest has two uploaded files and the fake returns no per-file
+    // extraction; the focused attempt also fails, and its failure is swallowed.
+    expect(modelCalls).toBe(3)
+  })
+
+  it('reuses an entry-scoped model answer after the entry changes index', async () => {
+    const tasks: Array<() => Promise<void>> = []
+    const store = new InMemoryRunStore()
+    let modelCalls = 0
+    const acme = {
+      name: 'Acme',
+      position: 'Engineer',
+      startDate: '1842-01-01',
+      summary: 'Built the engine.',
+    }
+    const engines = {
+      name: 'Analytical Engines',
+      position: 'Author',
+      startDate: '1833-01-01',
+      summary: 'Wrote the notes.',
+    }
+    const startQuestion = (index: number) => ({
+      field: `content.work.${index}.startDate`,
+      question: 'When did you start at Acme?',
+      reason: 'The materials disagree on the start date.',
+      severity: 'blocking',
+    })
+    const fileQuestion = {
+      field: 'content.education.0.institution',
+      question: 'Which file contains your degree certificate?',
+      reason: 'The source material never stated the institution.',
+      severity: 'blocking',
+      control: {
+        type: 'file',
+        acceptedMediaTypes: ['text/plain'],
+        maxFiles: 1,
+      },
+    }
+    const llm: LlmClient = {
+      async completeJson<T>() {
+        modelCalls += 1
+        if (modelCalls > 2) {
+          throw new Error('The run must not advance past job analysis yet')
+        }
+        // The second ingest re-reads the same entries in a different order, so
+        // the entry moves from index 0 to index 1. The question id must follow
+        // the entry, not the slot.
+        return {
+          data: {
+            resume: {
+              ...candidate,
+              content: {
+                ...candidate.content,
+                work: modelCalls === 1 ? [acme, engines] : [engines, acme],
+              },
+            },
+            sourceArtifactIds: ['candidate-source'],
+            questions:
+              modelCalls === 1
+                ? [startQuestion(0), fileQuestion]
+                : [startQuestion(1)],
+            warnings: [],
+          } as T,
+          metadata: {
+            provider: 'fake',
+            model: 'fake-model',
+            durationMs: 1,
+            attempt: 1,
+          },
+        }
+      },
+    }
+    const service = new ResumeAgentRunService(new ResumeTailoringAgent(llm), {
+      store,
+      idFactory: () => 'run-entry-scoped-decision',
+      schedule: (task) => tasks.push(task),
+    })
+
+    await service.start({
+      jobDescription:
+        'We need a TypeScript Engineer to build reliable systems.',
+      candidate: {
+        files: [
+          {
+            id: 'candidate-source',
+            filename: 'candidate.txt',
+            mediaType: 'text/plain',
+            text: 'Candidate material with an unclear start date.',
+          },
+        ],
+      },
+    })
+    await tasks[0]?.()
+
+    const first = await service.get('run-entry-scoped-decision')
+    expect(first?.status).toBe('needs_input')
+    const startInteraction = first?.interactions?.[0]
+    expect(startInteraction?.field).toBe('content.work.0.startDate')
+    expect(startInteraction?.id).toMatch(/^question:e:[0-9a-f]{12}$/)
+
+    await service.answer('run-entry-scoped-decision', {
+      interactionId: startInteraction?.id as string,
+      idempotencyKey: 'entry-scoped-start-date',
+      value: '1841-06-01',
+    })
+
+    const second = await service.get('run-entry-scoped-decision')
+    const fileInteraction = second?.interactions?.[0]
+    expect(fileInteraction?.control.type).toBe('file')
+
+    const resumed = await service.answer(
+      'run-entry-scoped-decision',
+      {
+        interactionId: fileInteraction?.id as string,
+        idempotencyKey: 'entry-scoped-degree',
+        value: [{ fileId: 'answer-degree', mediaType: 'text/plain' }],
+      },
+      {
+        candidateFiles: [
+          {
+            id: 'answer-degree',
+            filename: 'degree.txt',
+            mediaType: 'text/plain',
+            text: 'Ada Lovelace graduated from the University of London.',
+          },
+        ],
+      }
+    )
+
+    // The re-read materials put the same entry at index 1. Its id did not
+    // change, so the answer was applied there instead of asking again.
+    expect(resumed.status).toBe('analyzing_jd')
+    const stored = await store.get('run-entry-scoped-decision')
+    expect(stored?.checkpoint?.candidate.content.work?.[1]?.startDate).toBe(
+      '1841-06-01'
+    )
+    expect(stored?.checkpoint?.candidate.content.work?.[0]?.startDate).toBe(
+      engines.startDate
+    )
+    expect(stored?.checkpoint?.materialDecisions).toEqual([
+      {
+        id: startInteraction?.id,
+        field: 'content.work.1.startDate',
+        value: '1841-06-01',
+      },
+    ])
+    // The re-ingest has two uploaded files and the fake returns no per-file
+    // extraction; the focused attempt throws and its failure is swallowed.
+    expect(modelCalls).toBe(3)
+  })
+
+  it('asks about a contradiction between two text uploads before tailoring', async () => {
+    const tasks: Array<() => Promise<void>> = []
+    const store = new InMemoryRunStore()
+    let modelCalls = 0
+    const llm: LlmClient = {
+      async completeJson<T>() {
+        modelCalls += 1
+        if (modelCalls > 1) {
+          throw new Error(
+            'A structured review must not need another model call'
+          )
+        }
+        return {
+          data: {
+            resume: {
+              ...candidate,
+              content: {
+                ...candidate.content,
+                basics: {
+                  ...candidate.content.basics,
+                  phone: '+44 20 7946 0001',
+                },
+              },
+            },
+            artifactResumes: [
+              {
+                artifactId: 'notes-a',
+                resume: {
+                  content: {
+                    basics: {
+                      name: 'Ada Lovelace',
+                      phone: '+44 20 7946 0001',
+                    },
+                    education: [],
+                  },
+                  layouts: [{ engine: 'latex', template: 'jake' }],
+                },
+              },
+              {
+                artifactId: 'notes-b',
+                resume: {
+                  content: {
+                    basics: {
+                      name: 'Ada Lovelace',
+                      phone: '+44 20 7946 0002',
+                    },
+                    education: [],
+                  },
+                  layouts: [{ engine: 'latex', template: 'jake' }],
+                },
+              },
+            ],
+            sourceArtifactIds: ['notes-a', 'notes-b'],
+            questions: [],
+            warnings: [],
+          } as T,
+          metadata: {
+            provider: 'fake',
+            model: 'fake-model',
+            durationMs: 1,
+            attempt: 1,
+          },
+        }
+      },
+    }
+    const service = new ResumeAgentRunService(new ResumeTailoringAgent(llm), {
+      store,
+      idFactory: () => 'run-text-conflict',
+      schedule: (task) => tasks.push(task),
+    })
+
+    await service.start({
+      jobDescription: 'We need a TypeScript Engineer.',
+      candidate: {
+        files: [
+          {
+            id: 'notes-a',
+            filename: 'notes-a.txt',
+            mediaType: 'text/plain',
+            text: 'Ada Lovelace can be reached on +44 20 7946 0001.',
+          },
+          {
+            id: 'notes-b',
+            filename: 'notes-b.txt',
+            mediaType: 'text/plain',
+            text: 'Ada Lovelace can be reached on +44 20 7946 0002.',
+          },
+        ],
+      },
+    })
+    await tasks[0]?.()
+
+    const paused = await service.get('run-text-conflict')
+    expect(paused?.status).toBe('needs_input')
+    const interaction = paused?.interactions?.[0]
+    expect(interaction?.field).toBe('content.basics.phone')
+    expect(interaction?.id).toMatch(
+      /^conflict:content\.basics\.phone:[0-9a-f]{12}$/
+    )
+    expect(interaction?.control.type).toBe('single_choice')
+    expect(modelCalls).toBe(1)
+
+    const resumed = await service.answer('run-text-conflict', {
+      interactionId: interaction?.id as string,
+      idempotencyKey: 'text-conflict-answer',
+      value: '+44 20 7946 0002',
+    })
+    expect(resumed.status).toBe('analyzing_jd')
+    expect(
+      (await store.get('run-text-conflict'))?.checkpoint?.candidate.content
+        .basics.phone
+    ).toBe('+44 20 7946 0002')
+  })
+
+  it('produces the same conflict question on a repeated run', async () => {
+    // Re-running the same material set must reproduce the same question id, so
+    // a decision recorded in one run can be matched in the next.
+    const runOnce = async (runId: string) => {
+      const tasks: Array<() => Promise<void>> = []
+      const llm: LlmClient = {
+        async completeJson<T>() {
+          return {
+            data: {
+              resume: {
+                ...candidate,
+                content: {
+                  ...candidate.content,
+                  basics: {
+                    ...candidate.content.basics,
+                    phone: '+44 20 7946 0001',
+                  },
+                },
+              },
+              artifactResumes: [
+                {
+                  artifactId: 'notes-a',
+                  resume: {
+                    content: {
+                      basics: {
+                        name: 'Ada Lovelace',
+                        phone: '+44 20 7946 0001',
+                      },
+                      education: [],
+                    },
+                    layouts: [{ engine: 'latex', template: 'jake' }],
+                  },
+                },
+                {
+                  artifactId: 'notes-b',
+                  resume: {
+                    content: {
+                      basics: {
+                        name: 'Ada Lovelace',
+                        phone: '+44 20 7946 0002',
+                      },
+                      education: [],
+                    },
+                    layouts: [{ engine: 'latex', template: 'jake' }],
+                  },
+                },
+              ],
+              sourceArtifactIds: ['notes-a', 'notes-b'],
+              questions: [],
+              warnings: [],
+            } as T,
+            metadata: {
+              provider: 'fake',
+              model: 'fake-model',
+              durationMs: 1,
+              attempt: 1,
+            },
+          }
+        },
+      }
+      const service = new ResumeAgentRunService(new ResumeTailoringAgent(llm), {
+        store: new InMemoryRunStore(),
+        idFactory: () => runId,
+        schedule: (task) => tasks.push(task),
+      })
+      await service.start({
+        jobDescription: 'We need a TypeScript Engineer.',
+        candidate: {
+          files: [
+            {
+              id: 'notes-a',
+              filename: 'notes-a.txt',
+              mediaType: 'text/plain',
+              text: 'Ada Lovelace can be reached on +44 20 7946 0001.',
+            },
+            {
+              id: 'notes-b',
+              filename: 'notes-b.txt',
+              mediaType: 'text/plain',
+              text: 'Ada Lovelace can be reached on +44 20 7946 0002.',
+            },
+          ],
+        },
+      })
+      await tasks[0]?.()
+      const paused = await service.get(runId)
+      expect(paused?.status).toBe('needs_input')
+      return paused?.interactions?.[0]?.id
+    }
+
+    const first = await runOnce('run-repeat-1')
+    const second = await runOnce('run-repeat-2')
+
+    expect(first).toMatch(/^conflict:content\.basics\.phone:[0-9a-f]{12}$/)
+    expect(second).toBe(first)
   })
 
   it('rejects a file answer that references no uploaded file', async () => {
@@ -749,12 +1651,16 @@ describe('ResumeAgentRunService', () => {
       },
     })
     await tasks[0]?.()
+    const interactionId = await pendingInteractionId(
+      service,
+      'run-file-missing'
+    )
 
     await expect(
       service.answer(
         'run-file-missing',
         {
-          interactionId: 'candidate-normalization:1',
+          interactionId,
           idempotencyKey: 'answer-missing-1',
           value: [{ fileId: 'never-uploaded', mediaType: 'text/plain' }],
         },
@@ -764,7 +1670,140 @@ describe('ResumeAgentRunService', () => {
     // Nothing was written: the run is still waiting for the same question.
     const paused = await service.get('run-file-missing')
     expect(paused?.status).toBe('needs_input')
-    expect(paused?.interactions?.[0]?.id).toBe('candidate-normalization:1')
+    expect(paused?.interactions?.[0]?.id).toBe(interactionId)
+  })
+
+  it.each([
+    {
+      name: 'an upload whose actual MIME differs from its JSON reference',
+      candidateFiles: [
+        {
+          id: 'answer-file-1',
+          filename: 'legal-name.pdf',
+          mediaType: 'application/pdf',
+          text: 'synthetic uploaded text',
+        },
+      ],
+    },
+    {
+      name: 'an upload that is not referenced by the JSON answer',
+      candidateFiles: [
+        {
+          id: 'answer-file-1',
+          filename: 'legal-name.txt',
+          mediaType: 'text/plain',
+          text: 'synthetic uploaded text',
+        },
+        {
+          id: 'unreferenced-file',
+          filename: 'extra.txt',
+          mediaType: 'text/plain',
+          text: 'unreferenced synthetic text',
+        },
+      ],
+    },
+  ])('rejects $name', async ({ candidateFiles }) => {
+    const runId = `run-file-upload-mismatch-${candidateFiles.length}`
+    const { service } = await createFileAnswerFixture(runId)
+    const interactionId = await pendingInteractionId(service, runId)
+
+    await expect(
+      service.answer(
+        runId,
+        {
+          interactionId,
+          idempotencyKey: 'answer-upload-mismatch',
+          value: [{ fileId: 'answer-file-1', mediaType: 'text/plain' }],
+        },
+        { candidateFiles }
+      )
+    ).rejects.toMatchObject({ code: 'invalid_answer' })
+    expect((await service.get(runId))?.status).toBe('needs_input')
+  })
+
+  it('binds file answer idempotency to file metadata and content without storing bytes', async () => {
+    const { service, store } = await createFileAnswerFixture(
+      'run-file-answer-fingerprint'
+    )
+    const answer = {
+      interactionId: await pendingInteractionId(
+        service,
+        'run-file-answer-fingerprint'
+      ),
+      idempotencyKey: 'answer-file-fingerprint',
+      value: [{ fileId: 'answer-file-1', mediaType: 'text/plain' }],
+    }
+    const originalFile = {
+      id: 'answer-file-1',
+      filename: 'legal-name.txt',
+      mediaType: 'text/plain',
+      text: 'synthetic uploaded content',
+    }
+
+    await service.answer('run-file-answer-fingerprint', answer, {
+      candidateFiles: [originalFile],
+    })
+
+    const receipt = (await store.get('run-file-answer-fingerprint'))
+      ?.answerReceipts?.[0]
+    expect(receipt?.fileFingerprint).toMatch(/^[a-f0-9]{64}$/)
+    expect(JSON.stringify(receipt)).not.toContain(originalFile.text)
+
+    for (const changedFile of [
+      { ...originalFile, filename: 'renamed.txt' },
+      { ...originalFile, mediaType: 'application/pdf' },
+      { ...originalFile, text: 'different synthetic content' },
+    ]) {
+      await expect(
+        service.answer('run-file-answer-fingerprint', answer, {
+          candidateFiles: [changedFile],
+        })
+      ).rejects.toMatchObject({ code: 'idempotency_conflict' })
+    }
+  })
+
+  it('rejects replay of a legacy file receipt when its upload cannot be verified', async () => {
+    const { service, store, modelCalls } = await createFileAnswerFixture(
+      'run-file-answer-legacy-receipt'
+    )
+    const answer = {
+      interactionId: await pendingInteractionId(
+        service,
+        'run-file-answer-legacy-receipt'
+      ),
+      idempotencyKey: 'answer-file-legacy',
+      value: [{ fileId: 'answer-file-1', mediaType: 'text/plain' }],
+    }
+    const candidateFiles = [
+      {
+        id: 'answer-file-1',
+        filename: 'legal-name.txt',
+        mediaType: 'text/plain',
+        text: 'synthetic uploaded content',
+      },
+    ]
+    await service.answer('run-file-answer-legacy-receipt', answer, {
+      candidateFiles,
+    })
+
+    const stored = await store.get('run-file-answer-legacy-receipt')
+    if (!stored) throw new Error('Expected the accepted answer receipt')
+    const legacyReceipts = stored.answerReceipts?.map((receipt) => {
+      const { fileFingerprint: _fileFingerprint, ...legacyReceipt } = receipt
+      return legacyReceipt
+    })
+    await store.compareAndSet({
+      ...stored,
+      answerReceipts: legacyReceipts,
+    })
+    const callsBeforeReplay = modelCalls()
+
+    await expect(
+      service.answer('run-file-answer-legacy-receipt', answer, {
+        candidateFiles,
+      })
+    ).rejects.toMatchObject({ code: 'idempotency_conflict' })
+    expect(modelCalls()).toBe(callsBeforeReplay)
   })
 
   it('applies an answer and resumes without repeating completed stages', async () => {
@@ -851,9 +1890,10 @@ describe('ResumeAgentRunService', () => {
       },
     })
     await tasks[0]?.()
+    const nameQuestionId = await pendingInteractionId(service, 'run-resume')
 
     const resumed = await service.answer('run-resume', {
-      interactionId: 'candidate-normalization:1',
+      interactionId: nameQuestionId,
       idempotencyKey: 'answer-name-1',
       value: 'Grace Hopper',
     })
@@ -862,7 +1902,7 @@ describe('ResumeAgentRunService', () => {
     const receipts = (await store.get('run-resume'))?.answerReceipts
     expect(receipts).toEqual([
       expect.objectContaining({
-        interactionId: 'candidate-normalization:1',
+        interactionId: nameQuestionId,
         idempotencyKey: 'answer-name-1',
         valueFingerprint: expect.stringMatching(/^[a-f0-9]{64}$/),
       }),
@@ -870,7 +1910,7 @@ describe('ResumeAgentRunService', () => {
     expect(JSON.stringify(receipts)).not.toContain('Grace Hopper')
 
     const duplicate = await service.answer('run-resume', {
-      interactionId: 'candidate-normalization:1',
+      interactionId: nameQuestionId,
       idempotencyKey: 'answer-name-1',
       value: 'Grace Hopper',
     })
@@ -878,7 +1918,7 @@ describe('ResumeAgentRunService', () => {
     expect(tasks).toHaveLength(2)
     await expect(
       service.answer('run-resume', {
-        interactionId: 'candidate-normalization:1',
+        interactionId: nameQuestionId,
         idempotencyKey: 'answer-name-1',
         value: 'Ada Lovelace',
       })
@@ -922,10 +1962,14 @@ describe('ResumeAgentRunService', () => {
       },
     })
     await tasks[0]?.()
+    const interactionId = await pendingInteractionId(
+      service,
+      'run-concurrent-replay'
+    )
     store.resetSuccessfulCompareAndSets()
     store.blockNextGets(2)
     const answer = {
-      interactionId: 'candidate-normalization:1',
+      interactionId,
       idempotencyKey: 'concurrent-answer-1',
       value: 'Grace Hopper',
     }
@@ -966,17 +2010,21 @@ describe('ResumeAgentRunService', () => {
       },
     })
     await tasks[0]?.()
+    const interactionId = await pendingInteractionId(
+      service,
+      'run-concurrent-idempotency-conflict'
+    )
     store.resetSuccessfulCompareAndSets()
     store.blockNextGets(2)
 
     const outcomes = await Promise.allSettled([
       service.answer('run-concurrent-idempotency-conflict', {
-        interactionId: 'candidate-normalization:1',
+        interactionId,
         idempotencyKey: 'reused-answer-key',
         value: 'Grace Hopper',
       }),
       service.answer('run-concurrent-idempotency-conflict', {
-        interactionId: 'candidate-normalization:1',
+        interactionId,
         idempotencyKey: 'reused-answer-key',
         value: 'Ada Byron',
       }),
@@ -1032,17 +2080,21 @@ describe('ResumeAgentRunService', () => {
       },
     })
     await tasks[0]?.()
+    const interactionId = await pendingInteractionId(
+      service,
+      'run-concurrent-answer-conflict'
+    )
     store.resetSuccessfulCompareAndSets()
     store.blockNextGets(2)
 
     const outcomes = await Promise.allSettled([
       service.answer('run-concurrent-answer-conflict', {
-        interactionId: 'candidate-normalization:1',
+        interactionId,
         idempotencyKey: 'answer-command-a',
         value: 'Grace Hopper',
       }),
       service.answer('run-concurrent-answer-conflict', {
-        interactionId: 'candidate-normalization:1',
+        interactionId,
         idempotencyKey: 'answer-command-b',
         value: 'Ada Byron',
       }),
@@ -1113,7 +2165,7 @@ describe('ResumeAgentRunService', () => {
 
     await expect(
       service.answer('run-stale', {
-        interactionId: 'candidate-normalization:previous',
+        interactionId: 'question:000000000000',
         idempotencyKey: 'stale-answer-1',
         value: 'Grace Hopper',
       })
@@ -1169,10 +2221,14 @@ describe('ResumeAgentRunService', () => {
       },
     })
     await tasks[0]?.()
+    const interactionId = await pendingInteractionId(
+      service,
+      'run-invalid-answer'
+    )
 
     await expect(
       service.answer('run-invalid-answer', {
-        interactionId: 'candidate-normalization:1',
+        interactionId,
         idempotencyKey: 'empty-answer-1',
         value: '   ',
       })
@@ -1180,7 +2236,7 @@ describe('ResumeAgentRunService', () => {
 
     const paused = await service.get('run-invalid-answer')
     expect(paused?.status).toBe('needs_input')
-    expect(paused?.interactions?.[0]?.id).toBe('candidate-normalization:1')
+    expect(paused?.interactions?.[0]?.id).toBe(interactionId)
     expect(tasks).toHaveLength(1)
   })
 
@@ -1274,27 +2330,36 @@ describe('ResumeAgentRunService', () => {
     })
     await tasks[0]?.()
 
-    expect(
-      (await service.get('run-priority-order'))?.interactions?.[0]?.id
-    ).toBe('candidate-normalization:2')
+    const pending = async () => {
+      const run = await service.get('run-priority-order')
+      const interaction = run?.interactions?.[0]
+      if (!interaction) throw new Error('Run is not waiting for input')
+      return interaction
+    }
+
+    const firstName = await pending()
+    expect(firstName.field).toBe('content.basics.name')
+    expect(firstName.id).toMatch(/^question:[0-9a-f]{12}$/)
     await service.answer('run-priority-order', {
-      interactionId: 'candidate-normalization:2',
+      interactionId: firstName.id,
       idempotencyKey: 'priority-answer-1',
       value: 'Ada Lovelace',
     })
-    expect(
-      (await service.get('run-priority-order'))?.interactions?.[0]?.id
-    ).toBe('candidate-normalization:3')
+
+    const firstSummary = await pending()
+    expect(firstSummary.field).toBe('content.basics.summary')
+    expect(firstSummary.id).not.toBe(firstName.id)
     await service.answer('run-priority-order', {
-      interactionId: 'candidate-normalization:3',
+      interactionId: firstSummary.id,
       idempotencyKey: 'priority-answer-2',
       value: 'Built reliable systems.',
     })
-    expect(
-      (await service.get('run-priority-order'))?.interactions?.[0]?.id
-    ).toBe('candidate-normalization:1')
+
+    const firstHeadline = await pending()
+    expect(firstHeadline.field).toBe('content.basics.headline')
+    expect([firstName.id, firstSummary.id]).not.toContain(firstHeadline.id)
     await service.answer('run-priority-order', {
-      interactionId: 'candidate-normalization:1',
+      interactionId: firstHeadline.id,
       idempotencyKey: 'priority-answer-3',
       value: 'Platform Engineer',
     })

@@ -2,11 +2,12 @@
 
 > 功能 ID：RA-017-S（承接 RA-017 会话式聊天的安全后续）
 > 状态：Implemented for development；尚未 Operational
-> 最后复核：2026-09-17
+> 最后复核：2026-10-20
 > 依赖：RA-008（HTTP API）、RA-016（认证与按用户加密存储）、RA-013（agent-web 工作台）、
 > RA-011（HITL）
 > 配套：[`resume-agent-conversational-chat.zh-CN.md`](./resume-agent-conversational-chat.zh-CN.md)、
-> [`career-agent-web-interaction-design.zh-CN.md`](./career-agent-web-interaction-design.zh-CN.md)
+> [`career-agent-web-interaction-design.zh-CN.md`](./career-agent-web-interaction-design.zh-CN.md)、
+> [`career-agent-local-usability.zh-CN.md`](./career-agent-local-usability.zh-CN.md)
 
 ## 1. 用户问题与成功结果
 
@@ -25,7 +26,7 @@
 
 1. 档案是每次 Run 的默认候选人输入，且界面上**明说**这次会用档案、允许当场换成不用；
 2. 用户能看到 Agent 视角的档案就绪度：哪些字段有、哪些缺、为什么缺了会影响匹配；
-3. 档案加密存在服务器上，按账号隔离，有独立的删除入口；
+3. 账号模式下档案加密存在服务器上，按账号隔离，有独立的删除入口；只有认证明确关闭且服务端没有档案能力时，单用户模式才提供显式保存的本机档案，并明确提示本机存储未加密；
 4. 输出偏好（样式/格式/语言/页数/目标岗位）只设一次，新 Run 默认沿用。
 
 ## 2. 范围
@@ -36,7 +37,7 @@
   档案/偏好/材料/账户四个分区；
 - `@yamlresume/core` 增加 `./schema` 子路径导出，供浏览器端做 Schema 校验；
 - 把档案接进输入台：`candidateYaml` 默认取档案简历，`preferences` 默认取档案偏好；
-- 一次性迁移：把 `localStorage` 里的旧简历搬进账户，成功后清除本地副本。
+- 账号模式下一次性迁移：把旧版 `localStorage` 里的简历搬进当前账户，成功后清除旧副本；无认证单用户模式不读取、不迁移旧版明文键。
 
 ## 3. 非目标
 
@@ -113,18 +114,22 @@ radius 三档、overlay 三档、focus-ring 对比度修正）。装外部主题
 | --- | --- | --- |
 | 1 | 未登录访问任意 profile 路由 | 401，与其它受保护路由一致 |
 | 2 | 账号从未保存过档案 | `GET` 返回 404 `profile_not_found`，与「保存了空档案」区分 |
-| 3 | 服务器版本早于本功能 | capabilities 不含 `profile`；页面显示「这台服务器还没有档案功能」，不提供保存不进去的编辑器 |
+| 3 | 服务器版本早于本功能（账号模式） | capabilities 不含 `profile`；页面显示「这台服务器还没有档案功能」，不提供保存不进去的编辑器；无认证单用户例外见 #11 |
 | 4 | 密文被篡改或密钥缺失 | 解密失败 → `profile_unavailable`，不返回半截数据 |
 | 5 | payload 超 1 MiB / 含 NUL | `invalid_profile` 400，**不写入**（测试断言拒绝后仍为 404） |
 | 6 | 链接字段是 `javascript:` / `data:` | 400 且带 `materials.N.value` 路径——该值会渲染成 `href`，属于存储型 XSS 边界 |
-| 7 | 保存失败 | 错误就地显示并附 `requestId`，草稿保留在页面上，不丢输入 |
+| 7 | 账号档案保存失败 | 错误就地显示并附 `requestId`，草稿保留在页面上，不丢输入 |
 | 8 | Schema chunk 加载失败 | 编辑态仍可用，只做 YAML 语法检查，并**明说**校验模块没加载 |
 | 9 | YAML 解析报错但能恢复 | 同时返回错误列表与解析器恢复出的部分文档，不因一个缩进错误清空概览 |
 | 10 | 旧档案结构与当前 schema 不符 | 服务端读取时宽松降级、保留时间戳，**不丢用户数据** |
+| 11 | 无认证、且 capabilities 未声明服务端档案能力 | 只提供明确标注“仅保存在此浏览器”的档案编辑器；用户点击保存时按完整 `ResumeSchema` 校验 YAMLResume 文档，校验或存储失败会保留草稿，不补造缺失日期 |
 
 ## 6. 隐私与安全边界
 
-- 档案密文落库；`localStorage` 旧键在迁移或用户拒绝后清除；
+- 账号模式：档案以密文落库，按用户隔离；旧版 `localStorage` 简历只可在用户主动迁入账号时迁移，迁移成功或用户拒绝后清除旧键；登录账号不会降级写入明文本机副本；
+- 无认证单用户模式：只有用户点击“保存”后才写入本机浏览器；界面明确说明数据未加密、同一浏览器配置文件的其他使用者或同源脚本可能读取，清除本站数据或更换浏览器后不能恢复；不自动导入或迁移旧版 `localStorage` 键；
+- 本机单用户档案键按配置的后端地址（origin 与 path）隔离；“清除本地数据”删除该档案及运行索引，并清除当前页面内存中的草稿；
+- 可解析的 YAMLResume 文档在本机保存前完整执行 `ResumeSchema.safeParse`；校验失败时不覆盖上次已保存内容；
 - 退出登录**不**删除档案（属于账号），删除是独立入口 + 二次确认；
 - 材料链接的协议在**服务端**校验，不依赖任何客户端记得做这件事；
 - 档案内容不写日志；测试用固定夹具，不含真实简历。
@@ -197,3 +202,10 @@ radius 三档、overlay 三档、focus-ring 对比度修正）。装外部主题
 
 过程中发现并修掉 §9 第 4 行的 shell 层 bug：fresh login（未访问档案页）曾显示
 「档案里还没有基础简历」，Run 会以空 `candidateYaml` 提交。修复后同路径复验通过。
+
+## 11. 2026-10-20 无认证单用户本机档案例外
+
+本机开发后端可以明确关闭认证，且 capabilities 不提供服务端档案路由。此时用户仍可在个人主页维护基础简历与默认偏好，但保存语义与账号模式不同：只有点击“保存”才写入当前浏览器的独立命名空间，并显示“仅保存在此浏览器”、未加密及同源可读风险。命名空间按后端地址隔离；清除本地数据会移除该档案。此模式不访问旧版 legacy 简历键，也不将资料自动搬进本机存储。
+
+账号启用时继续使用按用户加密的服务端档案；服务端档案缺失或路由不可用时不会回退到明文本机档案。无认证本机保存会对可解析的 YAMLResume 文档执行完整 `ResumeSchema` 校验，不推测或补造日期；非法 YAML、schema 错误或存储失败时保留编辑草稿和此前已保存内容。详见
+[`career-agent-local-usability.zh-CN.md`](./career-agent-local-usability.zh-CN.md) 的 RA-020B 记录。

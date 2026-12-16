@@ -1,0 +1,76 @@
+{
+  "generatedAt": "2026-11-14T11:32:20.005Z",
+  "source": "Actual YAMLResume renderer + native Tectonic, no model call or raster edits",
+  "samples": [
+    {
+      "template": "campus-clean",
+      "presentation": "professional",
+      "pdf": "campus-clean.pdf",
+      "image": "campus-clean.png",
+      "pdfSha256": "dc62fb54bb8f6e4a1295ab3ec64c848d6c85032901e67fc61b8ac1e6b3254d78",
+      "imageSha256": "3052a61a35dc47dc8daea6f7e92afaa30544101e96da4137465124f92f6e9137",
+      "synthetic": true,
+      "legacyUpdated": true
+    },
+    {
+      "template": "modern-professional",
+      "presentation": "professional",
+      "pdf": "modern-professional.pdf",
+      "image": "modern-professional.png",
+      "pdfSha256": "34f586bad93d3dd395a71a3eebd640de861026b53a2b4d48ba37bb520489d41f",
+      "imageSha256": "9b2f5150b2effbccdee8a263376e916aae9afa7f37b80dcaa0afc062c43517e8",
+      "synthetic": true,
+      "legacyUpdated": true
+    },
+    {
+      "template": "academic-classic",
+      "presentation": "professional",
+      "pdf": "academic-classic.pdf",
+      "image": "academic-classic.png",
+      "pdfSha256": "4ec68ce029f6a6c795d084fd93f8d599572a86afce226f164ada6f30ec64b647",
+      "imageSha256": "441a505f558caaf0a6c1084db5f6b5384568461ebd96386bb67a7a2dc8c6715e",
+      "synthetic": true,
+      "legacyUpdated": true
+    },
+    {
+      "template": "executive-serif",
+      "presentation": "professional",
+      "pdf": "executive-serif.pdf",
+      "image": "executive-serif.png",
+      "pdfSha256": "a323971199aacac6bfbcaf5a2b493664ae9c2388403d65ba1aeb345e6bcb55f3",
+      "imageSha256": "0b77220856944b9ddd961adc2560d687f5ee1c424a04764193d4bf5f0e9cc69d",
+      "synthetic": true,
+      "legacyUpdated": true
+    },
+    {
+      "template": "creative-sidebar",
+      "presentation": "professional",
+      "pdf": "creative-sidebar.pdf",
+      "image": "creative-sidebar.png",
+      "pdfSha256": "4f6f588e8f9b17151df48026184b0283c883de097f02da3f4d74b2287a0f32e7",
+      "imageSha256": "beaa68c342306e8496da27dcced7ca0b4715e94037c6374b85c9a8944c2ed124",
+      "synthetic": true,
+      "legacyUpdated": true
+    },
+    {
+      "template": "technical-compact",
+      "presentation": "professional",
+      "pdf": "technical-compact.pdf",
+      "image": "technical-compact.png",
+      "pdfSha256": "009b19443a7480ac31f5cb82a4a406d5ddaccc00126b763f8d85c02c79b65dd1",
+      "imageSha256": "fecbc668e912feffe1215aea8438c98ce198424c6933c2e56e2f862ff5233a69",
+      "synthetic": true,
+      "legacyUpdated": true
+    },
+    {
+      "template": "editorial-modern",
+      "presentation": "professional",
+      "pdf": "editorial-modern.pdf",
+      "image": "editorial-modern.png",
+      "pdfSha256": "ae98647a346367c21a3f4fe4262314e213e6c3029a2af3f2a05f46db98b41f07",
+      "imageSha256": "97b6af45e42125576f286dce886487d752deaf5d0b616534ee3794240a951a61",
+      "synthetic": true,
+      "legacyUpdated": true
+    }
+  ]
+}

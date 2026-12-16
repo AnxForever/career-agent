@@ -25,6 +25,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { AgentApiClient } from '@/lib/api/client'
+import type { JobFields } from '@/lib/api/types'
 
 function jsonResponse(
   body: unknown,
@@ -51,6 +52,73 @@ function client(
 }
 
 describe('AgentApiClient', () => {
+  it('deletes one run without sending a body and accepts the 204 response', async () => {
+    const fetchImpl = vi.fn(
+      async (_url: string, _init?: RequestInit) =>
+        new Response(null, { status: 204 })
+    )
+    const result = await client(fetchImpl as unknown as typeof fetch).deleteRun(
+      'run/1'
+    )
+
+    expect(result).toEqual({ kind: 'ok', data: null, requestId: 'req-fixed' })
+    expect(fetchImpl).toHaveBeenCalledWith(
+      'http://localhost:8787/v1/runs/run%2F1',
+      expect.objectContaining({ method: 'DELETE' })
+    )
+    const init = fetchImpl.mock.calls[0]?.[1] as RequestInit
+    expect(Object.hasOwn(init, 'body')).toBe(false)
+  })
+
+  it('preserves the server reason when an active run cannot be deleted', async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse(
+        {
+          error: {
+            code: 'run_not_deletable',
+            message: 'Run must be terminal before deletion.',
+          },
+          meta: { requestId: 'req-blocked' },
+        },
+        { status: 409, requestId: 'req-blocked' }
+      )
+    )
+
+    const result = await client(fetchImpl as unknown as typeof fetch).deleteRun(
+      'run-1'
+    )
+
+    expect(result).toEqual({
+      kind: 'error',
+      error: expect.objectContaining({
+        code: 'run_not_deletable',
+        status: 409,
+        requestId: 'req-blocked',
+      }),
+    })
+  })
+
+  it('preserves a missing-run response so the caller can clear a stale index', async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse(
+        {
+          error: { code: 'run_not_found', message: 'Run not found.' },
+          meta: { requestId: 'req-missing' },
+        },
+        { status: 404, requestId: 'req-missing' }
+      )
+    )
+
+    const result = await client(fetchImpl as unknown as typeof fetch).deleteRun(
+      'run-1'
+    )
+
+    expect(result).toMatchObject({
+      kind: 'error',
+      error: { code: 'run_not_found', status: 404 },
+    })
+  })
+
   it('unwraps the success envelope', async () => {
     const fetchImpl = vi.fn(async () =>
       jsonResponse({ data: { ok: true }, meta: { requestId: 'req-server' } })
@@ -378,6 +446,45 @@ describe('AgentApiClient multipart and answers', () => {
       })
     )
   })
+
+  it('posts a file answer as multipart JSON plus keyed binary parts', async () => {
+    let captured: RequestInit | undefined
+    const fetchImpl = vi.fn(async (_url: string, init?: RequestInit) => {
+      captured = init
+      return jsonResponse(
+        { data: { id: 'run_1', status: 'analyzing_jd' } },
+        { status: 202 }
+      )
+    })
+    const file = new File(['sample PDF'], 'proof.pdf', {
+      type: 'application/pdf',
+    })
+    const answer = {
+      interactionId: 'q1',
+      idempotencyKey: 'key-1',
+      value: [{ fileId: 'answer-file-1', mediaType: 'application/pdf' }],
+    }
+
+    const result = await client(fetchImpl as unknown as typeof fetch).answerRun(
+      'run/1',
+      answer,
+      [{ fileId: 'answer-file-1', file }]
+    )
+
+    expect(result.kind).toBe('ok')
+    expect(fetchImpl).toHaveBeenCalledWith(
+      'http://localhost:8787/v1/runs/run%2F1/answers',
+      expect.objectContaining({ method: 'POST' })
+    )
+    expect(captured?.body).toBeInstanceOf(FormData)
+    const form = captured?.body as FormData
+    expect(form.get('answer')).toBe(JSON.stringify(answer))
+    const attachedFile = form.get('file:answer-file-1')
+    expect(attachedFile).toBeInstanceOf(File)
+    expect((attachedFile as File).name).toBe('proof.pdf')
+    expect((attachedFile as File).type).toBe('application/pdf')
+    expect(captured?.headers).not.toHaveProperty('Content-Type')
+  })
 })
 
 describe('no-content responses', () => {
@@ -492,6 +599,445 @@ describe('profile', () => {
     expect(remove).toHaveBeenCalledWith(
       'http://localhost:8787/v1/profile',
       expect.objectContaining({ method: 'DELETE' })
+    )
+  })
+})
+
+describe('paragraph rewrite suggestions', () => {
+  it('posts a suggestion request for the selected run and returns the suggestion', async () => {
+    const input = {
+      documentYaml: 'content:\n  basics:\n    summary: Original summary',
+      targetPath: '/content/basics/summary',
+      originalText: 'Original summary',
+      instruction: 'Make it more concise.',
+    }
+    const suggestion = {
+      targetPath: input.targetPath,
+      originalText: input.originalText,
+      suggestedText: 'A concise summary.',
+      explanation: 'Reduced repetition while preserving the same claim.',
+      evidenceIds: ['ev_1'],
+      warnings: [],
+    }
+    const fetchImpl = vi.fn(async () => jsonResponse({ data: suggestion }))
+
+    const result = await client(
+      fetchImpl as unknown as typeof fetch
+    ).suggestRewrite('run/1', input as never)
+
+    expect(result).toMatchObject({ kind: 'ok', data: suggestion })
+    expect(fetchImpl).toHaveBeenCalledWith(
+      'http://localhost:8787/v1/runs/run%2F1/rewrite-suggestion',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify(input),
+      })
+    )
+  })
+
+  it('preserves the API reason when a rewrite target is stale', async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse(
+        {
+          error: {
+            code: 'stale_rewrite_target',
+            message: 'The selected text has changed.',
+          },
+          meta: { requestId: 'req-stale' },
+        },
+        { status: 409, requestId: 'req-stale' }
+      )
+    )
+
+    const result = await client(
+      fetchImpl as unknown as typeof fetch
+    ).suggestRewrite('run-1', {
+      documentYaml: 'content: {}',
+      targetPath: '/content/basics/summary',
+      originalText: 'Old text',
+      instruction: 'Improve it.',
+    } as never)
+
+    expect(result).toMatchObject({
+      kind: 'error',
+      error: {
+        code: 'stale_rewrite_target',
+        status: 409,
+        requestId: 'req-stale',
+      },
+    })
+  })
+
+  it('aborts a rewrite request after its bounded response timeout', async () => {
+    let requestSignal: AbortSignal | undefined
+    const fetchImpl = vi.fn(
+      (_url: string, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          requestSignal = init?.signal as AbortSignal
+          requestSignal.addEventListener(
+            'abort',
+            () => reject(new Error('request aborted')),
+            { once: true }
+          )
+        })
+    )
+    vi.useFakeTimers()
+    try {
+      const pending = client(
+        fetchImpl as unknown as typeof fetch
+      ).suggestRewrite('run-1', {
+        documentYaml: 'content: {}',
+        targetPath: '/content/basics/summary',
+        originalText: 'Original',
+        instruction: 'Improve it.',
+      })
+      await vi.advanceTimersByTimeAsync(70_000)
+      await expect(pending).resolves.toMatchObject({
+        kind: 'error',
+        error: { code: 'timeout', message: '请求超过 70 秒没有响应' },
+      })
+      expect(requestSignal?.aborted).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('uses the jobs collection and unwraps server-owned job records', async () => {
+    const job = {
+      id: 'job-1',
+      revision: 2,
+      createdAt: '2026-11-01T09:00:00.000Z',
+      updatedAt: '2026-11-01T09:10:00.000Z',
+      title: '前端开发实习生',
+      company: '示例科技',
+      location: '杭州',
+      sourceUrl: 'https://example.com/jobs/1',
+      jobDescription: '负责 React 页面开发。',
+      status: 'saved',
+      notes: '',
+      appliedOn: null,
+      nextActionOn: null,
+      runs: [],
+    }
+    const fetchImpl = vi.fn(async () => jsonResponse({ data: { jobs: [job] } }))
+
+    const result = await client(fetchImpl as unknown as typeof fetch).getJobs()
+
+    expect(result).toMatchObject({ kind: 'ok', data: { jobs: [job] } })
+    expect(fetchImpl).toHaveBeenCalledWith(
+      'http://localhost:8787/v1/jobs',
+      expect.objectContaining({ method: 'GET' })
+    )
+  })
+
+  it('creates a job using a client-stable id so an uncertain retry is idempotent', async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse({ data: { job: { id: 'job-1' } } })
+    )
+
+    await client(fetchImpl as unknown as typeof fetch).createJob({
+      id: 'job-1',
+      job: {
+        title: '前端开发实习生',
+        company: '示例科技',
+        location: '',
+        sourceUrl: '',
+        jobDescription: '负责 React 页面开发。',
+        status: 'saved',
+        notes: '',
+        appliedOn: null,
+        nextActionOn: null,
+      },
+    })
+
+    expect(fetchImpl).toHaveBeenCalledWith(
+      'http://localhost:8787/v1/jobs',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({
+          id: 'job-1',
+          job: {
+            title: '前端开发实习生',
+            company: '示例科技',
+            location: '',
+            sourceUrl: '',
+            jobDescription: '负责 React 页面开发。',
+            status: 'saved',
+            notes: '',
+            appliedOn: null,
+            nextActionOn: null,
+          },
+        }),
+      })
+    )
+  })
+
+  it('deletes a job only at its currently observed revision', async () => {
+    const fetchImpl = vi.fn(async () => new Response(null, { status: 204 }))
+
+    await client(fetchImpl as unknown as typeof fetch).deleteJob('job-1', 3)
+
+    expect(fetchImpl).toHaveBeenCalledWith(
+      'http://localhost:8787/v1/jobs/job-1',
+      expect.objectContaining({
+        method: 'DELETE',
+        body: JSON.stringify({ expectedRevision: 3 }),
+      })
+    )
+  })
+
+  it('saves a job edit with its expected revision and keeps conflict details', async () => {
+    const fields: JobFields = {
+      title: '前端开发实习生',
+      company: '示例科技',
+      location: '杭州',
+      sourceUrl: 'https://example.com/jobs/1',
+      jobDescription: '负责 React 页面开发。',
+      status: 'applied',
+      notes: '已通过官网申请',
+      appliedOn: '2026-11-01',
+      nextActionOn: null,
+    }
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse(
+        {
+          error: {
+            code: 'job_revision_conflict',
+            message: 'The job changed.',
+            details: [{ path: 'revision', message: 'Expected revision 2.' }],
+          },
+          meta: { requestId: 'req-conflict' },
+        },
+        { status: 409, requestId: 'req-conflict' }
+      )
+    )
+
+    const result = await client(fetchImpl as unknown as typeof fetch).updateJob(
+      'job/1',
+      { expectedRevision: 2, job: fields }
+    )
+
+    expect(result).toMatchObject({
+      kind: 'error',
+      error: {
+        code: 'job_revision_conflict',
+        status: 409,
+        details: [{ path: 'revision' }],
+      },
+    })
+    expect(fetchImpl).toHaveBeenCalledWith(
+      'http://localhost:8787/v1/jobs/job%2F1',
+      expect.objectContaining({
+        method: 'PUT',
+        body: JSON.stringify({ expectedRevision: 2, job: fields }),
+      })
+    )
+  })
+
+  it('starts a job run with the selected saved revisions and retry key', async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse(
+        {
+          data: {
+            jobId: 'job-1',
+            runId: 'run-1',
+            status: 'queued',
+            createdAt: '2026-11-01T09:00:00.000Z',
+            resumeId: 'resume-1',
+            resumeRevision: 4,
+            jobRevision: 2,
+            state: 'started',
+            runStatus: 'queued',
+          },
+        },
+        { status: 202 }
+      )
+    )
+
+    const result = await client(
+      fetchImpl as unknown as typeof fetch
+    ).startJobRun('job/1', {
+      idempotencyKey: 'retry-stable',
+      expectedJobRevision: 2,
+      expectedResumeId: 'resume-1',
+      expectedResumeRevision: 4,
+      preferences: { styles: ['ats-compact'], formats: ['yaml', 'pdf'] },
+    })
+
+    expect(result).toMatchObject({ kind: 'ok', data: { runId: 'run-1' } })
+    expect(fetchImpl).toHaveBeenCalledWith(
+      'http://localhost:8787/v1/jobs/job%2F1/runs',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({
+          idempotencyKey: 'retry-stable',
+          expectedJobRevision: 2,
+          expectedResumeId: 'resume-1',
+          expectedResumeRevision: 4,
+          preferences: { styles: ['ats-compact'], formats: ['yaml', 'pdf'] },
+        }),
+      })
+    )
+  })
+
+  it('recovers a pending job run from its server-owned snapshot after refresh', async () => {
+    const fetchImpl = vi.fn(async (_url: string, _init?: RequestInit) =>
+      jsonResponse({
+        data: {
+          jobId: 'job-1',
+          runId: 'run/1',
+          state: 'started',
+          runStatus: 'queued',
+          createdAt: '2026-11-01T09:00:00.000Z',
+          resumeId: 'resume-1',
+          resumeRevision: 4,
+          jobRevision: 2,
+        },
+      })
+    )
+
+    await client(fetchImpl as unknown as typeof fetch).retryJobRun(
+      'job/1',
+      'run/1'
+    )
+
+    expect(fetchImpl).toHaveBeenCalledWith(
+      'http://localhost:8787/v1/jobs/job%2F1/runs/run%2F1/retry',
+      expect.objectContaining({ method: 'POST' })
+    )
+    const init = fetchImpl.mock.calls[0]?.[1] as RequestInit
+    expect(init.body).toBeUndefined()
+    expect(init.headers).not.toHaveProperty('Content-Type')
+  })
+
+  it('loads the current owner-scoped assistant session for a job', async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse({ data: { session: null, mode: 'offline' } })
+    )
+
+    const result = await client(
+      fetchImpl as unknown as typeof fetch
+    ).getJobAssistant('job/1')
+
+    expect(result).toMatchObject({
+      kind: 'ok',
+      data: { session: null, mode: 'offline' },
+    })
+    expect(fetchImpl).toHaveBeenCalledWith(
+      'http://localhost:8787/v1/jobs/job%2F1/assistant',
+      expect.objectContaining({ method: 'GET' })
+    )
+  })
+
+  it('creates one assistant turn with a stable message key and session revision', async () => {
+    const fetchImpl = vi.fn(async (_url: string, _init?: RequestInit) =>
+      jsonResponse(
+        { data: { session: { id: 'session-1', revision: 1 }, mode: 'model' } },
+        { status: 202 }
+      )
+    )
+
+    await client(fetchImpl as unknown as typeof fetch).sendJobAssistantMessage(
+      'job-1',
+      {
+        idempotencyKey: 'message-key',
+        message: '看看我的经历和岗位的差距',
+        expectedRevision: 0,
+        expectedSessionId: null,
+      }
+    )
+
+    expect(fetchImpl).toHaveBeenCalledWith(
+      'http://localhost:8787/v1/jobs/job-1/assistant/messages',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({
+          idempotencyKey: 'message-key',
+          message: '看看我的经历和岗位的差距',
+          expectedRevision: 0,
+          expectedSessionId: null,
+        }),
+      })
+    )
+  })
+
+  it('retries, cancels, and confirms assistant turns using revision checks', async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse(
+        { data: { session: { revision: 2 }, mode: 'model' } },
+        { status: 202 }
+      )
+    )
+    const api = client(fetchImpl as unknown as typeof fetch)
+
+    await api.retryJobAssistantTurn('job-1', 'turn/1', {
+      expectedSessionId: 'session-1',
+      expectedRevision: 2,
+    })
+    await api.cancelJobAssistantTurn('job-1', 'turn/1', {
+      expectedSessionId: 'session-1',
+      expectedRevision: 3,
+    })
+    await api.confirmJobAssistantTurn('job-1', 'turn/1', {
+      expectedSessionId: 'session-1',
+      expectedRevision: 4,
+      decision: 'approve',
+    })
+
+    expect(fetchImpl).toHaveBeenNthCalledWith(
+      1,
+      'http://localhost:8787/v1/jobs/job-1/assistant/turns/turn%2F1/retry',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({
+          expectedSessionId: 'session-1',
+          expectedRevision: 2,
+        }),
+      })
+    )
+    expect(fetchImpl).toHaveBeenNthCalledWith(
+      2,
+      'http://localhost:8787/v1/jobs/job-1/assistant/turns/turn%2F1/cancel',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({
+          expectedSessionId: 'session-1',
+          expectedRevision: 3,
+        }),
+      })
+    )
+    expect(fetchImpl).toHaveBeenNthCalledWith(
+      3,
+      'http://localhost:8787/v1/jobs/job-1/assistant/turns/turn%2F1/confirm',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({
+          expectedSessionId: 'session-1',
+          expectedRevision: 4,
+          decision: 'approve',
+        }),
+      })
+    )
+  })
+
+  it('deletes only the job assistant session after an explicit confirmation', async () => {
+    const fetchImpl = vi.fn(async () => new Response(null, { status: 204 }))
+
+    await client(fetchImpl as unknown as typeof fetch).deleteJobAssistant(
+      'job-1',
+      { expectedSessionId: 'session-1', expectedRevision: 5, confirmed: true }
+    )
+
+    expect(fetchImpl).toHaveBeenCalledWith(
+      'http://localhost:8787/v1/jobs/job-1/assistant',
+      expect.objectContaining({
+        method: 'DELETE',
+        body: JSON.stringify({
+          expectedSessionId: 'session-1',
+          expectedRevision: 5,
+          confirmed: true,
+        }),
+      })
     )
   })
 })

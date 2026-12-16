@@ -1,0 +1,9 @@
+{
+  "id": "noto-sc-weight-600",
+  "description": "Preserve true 600 only for Noto Sans SC and Noto Serif SC; retain every other family/weight normalization.",
+  "path": "packages/pdf/src/hooks/use-register-fonts.ts",
+  "beforeSha256": "cfb815d8ae4f29054c2fd15bc0ccc692bdcbedb6f2bbef0c0ac32276a57ebd63",
+  "afterSha256": "58fbcade79c18acd1fc56420c50f40552d99fd03e37f412678923da60712b773",
+  "before": "\t\tconst normalizedWeight = isCjkFontFamily(family) ? (weight <= 500 ? \"400\" : \"700\") : toFontWeight(weight);",
+  "after": "\t\tconst normalizedWeight =\n\t\t\tweight === 600 && (family === \"Noto Sans SC\" || family === \"Noto Serif SC\")\n\t\t\t\t? \"600\"\n\t\t\t\t: isCjkFontFamily(family) ? (weight <= 500 ? \"400\" : \"700\") : toFontWeight(weight);"
+}

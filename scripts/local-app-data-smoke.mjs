@@ -135,10 +135,12 @@ async function main() {
       destinationPath: backupPath,
     })
     assert((await stat(backupPath)).mode & 0o777, 'Backup file is missing.')
-    assert(
-      ((await stat(backupPath)).mode & 0o777) === 0o600,
-      'Backup file is not private.'
-    )
+    if (process.platform !== 'win32') {
+      assert(
+        ((await stat(backupPath)).mode & 0o777) === 0o600,
+        'Backup file is not private.'
+      )
+    }
     await runtime.close()
     runtime = undefined
     await rename(databasePath, lostDatabasePath)
@@ -156,7 +158,9 @@ async function main() {
     )
 
     console.log('Local data smoke passed:')
-    console.log('- an online SQLite backup was created with mode 0600')
+    console.log(process.platform === 'win32'
+      ? '- an online SQLite backup was created; Windows access is controlled by ACLs'
+      : '- an online SQLite backup was created with mode 0600')
     console.log('- the original test database was removed and restored')
     console.log('- a restarted API read the same Run and YAML through HTTP')
   } finally {

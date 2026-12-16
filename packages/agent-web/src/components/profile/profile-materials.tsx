@@ -1,6 +1,10 @@
 /**
  * MIT License
  *
+ * Copyright (c) 2025 Bytedance Ltd. and/or affiliates.
+ * Copyright (c) 2025-2026 DeerFlow Authors.
+ *
+ * Copyright (c) 2025 ShadcnStore
  * Copyright (c) 2023–Present PPResume (https://ppresume.com)
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -24,12 +28,13 @@
 
 'use client'
 
-import { Button } from '@appica/ui-react/button'
-import { Field, FieldLabel } from '@appica/ui-react/field'
-import { Input } from '@appica/ui-react/input'
-import { Textarea } from '@appica/ui-react/textarea'
 import { FileText, Link2, Pencil, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { useId, useState } from 'react'
+import { Button } from '@/components/deerflow/ui/button'
+import { Textarea } from '@/components/deerflow/ui/textarea'
+import { SettingsSection } from '@/components/profile/settings-section'
+import { Field, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
 import type { ProfileMaterial } from '@/lib/api/types'
 
 export interface ProfileMaterialsProps {
@@ -58,6 +63,7 @@ export function ProfileMaterials({
   maxMaterials,
   onChange,
 }: ProfileMaterialsProps) {
+  const contentId = useId()
   const [editor, setEditor] = useState<EditorState | null>(null)
   const atLimit = materials.length >= maxMaterials
 
@@ -106,14 +112,12 @@ export function ProfileMaterials({
   }
 
   return (
-    <section id="profile-materials" aria-labelledby="profile-materials-title">
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <h2
-          id="profile-materials-title"
-          className="text-foreground-strong text-[17px] font-semibold tracking-tight"
-        >
-          材料
-        </h2>
+    <SettingsSection
+      id="profile-materials"
+      titleId="profile-materials-title"
+      title="材料"
+      description="常驻在这里的补充材料，每份新简历都会带上，不用每次重新粘贴。"
+      actions={
         <div className="flex items-center gap-2">
           <Button
             variant="ghost"
@@ -132,14 +136,10 @@ export function ProfileMaterials({
             + 添加链接
           </Button>
         </div>
-      </div>
-
-      <p className="text-foreground-muted mt-1 text-xs leading-relaxed">
-        常驻在这里的补充材料，每份新简历都会带上，不用每次重新粘贴。
-      </p>
-
+      }
+    >
       {editor ? (
-        <div className="bg-background shadow-md mt-3 rounded-md px-5 py-4">
+        <div className="flex flex-col gap-4 rounded-lg border p-4">
           <Field>
             <FieldLabel>
               {editor.kind === 'link' ? '链接标题' : '材料标题'}
@@ -156,11 +156,12 @@ export function ProfileMaterials({
             />
           </Field>
           <Field className="mt-4">
-            <FieldLabel>
+            <FieldLabel htmlFor={contentId}>
               {editor.kind === 'link' ? '链接地址' : '内容'}
             </FieldLabel>
             {editor.kind === 'link' ? (
               <Input
+                id={contentId}
                 value={editor.value}
                 maxLength={500}
                 placeholder="https://"
@@ -170,6 +171,7 @@ export function ProfileMaterials({
               />
             ) : (
               <Textarea
+                id={contentId}
                 value={editor.value}
                 rows={6}
                 maxLength={20000}
@@ -182,7 +184,7 @@ export function ProfileMaterials({
           </Field>
           <div className="mt-4 flex items-center gap-2">
             <Button
-              variant="primary"
+              variant="default"
               size="sm"
               disabled={editor.value.trim().length === 0}
               onClick={commit}
@@ -197,16 +199,13 @@ export function ProfileMaterials({
       ) : null}
 
       {materials.length === 0 && !editor ? (
-        <p className="text-foreground-subtle bg-background shadow-md mt-3 rounded-md px-5 py-6 text-sm leading-relaxed">
+        <p className="text-muted-foreground rounded-lg border border-dashed p-6 text-sm leading-relaxed">
           还没有常驻材料。项目说明、作品集链接这类内容放在这里，就不必每次重新粘贴。
         </p>
       ) : (
-        <ul className="mt-3 flex flex-col gap-2">
+        <ul className="divide-y rounded-lg border">
           {materials.map((material) => (
-            <li
-              key={material.id}
-              className="bg-background shadow-md flex items-start gap-3 rounded-md px-5 py-3"
-            >
+            <li key={material.id} className="flex items-center gap-3 p-4">
               <span
                 className="text-foreground-muted mt-0.5 shrink-0"
                 aria-hidden="true"
@@ -226,15 +225,19 @@ export function ProfileMaterials({
                 </span>
               </span>
               <span className="flex shrink-0 items-center gap-1">
-                <button
+                <Button
+                  variant="ghost"
+                  size="icon"
                   type="button"
                   aria-label={`编辑 ${material.title}`}
                   onClick={() => openEditor(material.kind, material)}
-                  className="text-foreground-muted hover:text-foreground-strong hover:bg-[var(--overlay-hover)] flex size-8 items-center justify-center rounded-full transition-colors"
+                  className="text-muted-foreground"
                 >
                   <Pencil size={15} />
-                </button>
-                <button
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
                   type="button"
                   aria-label={`删除 ${material.title}`}
                   onClick={() =>
@@ -242,10 +245,10 @@ export function ProfileMaterials({
                       materials.filter((entry) => entry.id !== material.id)
                     )
                   }
-                  className="text-foreground-muted hover:text-error-emphasis hover:bg-[var(--overlay-hover)] flex size-8 items-center justify-center rounded-full transition-colors"
+                  className="text-muted-foreground hover:text-destructive"
                 >
                   <Trash2 size={15} />
-                </button>
+                </Button>
               </span>
             </li>
           ))}
@@ -257,6 +260,6 @@ export function ProfileMaterials({
         与其承诺保存却做不到，不如先说清楚。
         {atLimit ? ` 已达上限 ${maxMaterials} 条。` : ''}
       </p>
-    </section>
+    </SettingsSection>
   )
 }

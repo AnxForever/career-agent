@@ -1,6 +1,10 @@
 /**
  * MIT License
  *
+ * Copyright (c) 2025 Bytedance Ltd. and/or affiliates.
+ * Copyright (c) 2025-2026 DeerFlow Authors.
+ *
+ * Copyright (c) 2025 ShadcnStore
  * Copyright (c) 2023–Present PPResume (https://ppresume.com)
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -24,17 +28,19 @@
 
 'use client'
 
+import { Button } from '@/components/deerflow/ui/button'
+import { SettingsSection } from '@/components/profile/settings-section'
 import {
   AlertDialog,
-  AlertDialogClose,
+  AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
   AlertDialogTrigger,
-} from '@appica/ui-react/alert-dialog'
-import { Button } from '@appica/ui-react/button'
+} from '@/components/ui/alert-dialog'
+import { Separator } from '@/components/ui/separator'
 import type { AuthUser } from '@/lib/api/client'
 
 export interface ProfileAccountProps {
@@ -69,42 +75,37 @@ export function ProfileAccount({
   onDelete,
 }: ProfileAccountProps) {
   return (
-    <section id="profile-account" aria-labelledby="profile-account-title">
-      <h2
-        id="profile-account-title"
-        className="text-foreground-strong text-[17px] font-semibold tracking-tight"
-      >
-        账户
-      </h2>
-
-      <dl className="bg-background shadow-md mt-3 rounded-md px-5 py-4">
-        <div className="flex items-baseline gap-4 py-2">
-          <dt className="text-foreground-muted w-20 shrink-0 text-sm">邮箱</dt>
+    <SettingsSection
+      id="profile-account"
+      titleId="profile-account-title"
+      title="账户"
+      description="查看账户信息，管理档案和登录状态。"
+    >
+      <dl className="grid grid-cols-[max-content_minmax(0,1fr)] items-center gap-4">
+        <div className="contents">
+          <dt className="text-muted-foreground text-sm">邮箱</dt>
           <dd className="text-foreground-strong min-w-0 flex-1 truncate text-sm">
             {user?.email ?? '未登录'}
           </dd>
         </div>
-        <div className="flex items-baseline gap-4 py-2">
-          <dt className="text-foreground-muted w-20 shrink-0 text-sm">
-            档案建立
-          </dt>
+        <div className="contents">
+          <dt className="text-muted-foreground text-sm">档案建立</dt>
           <dd className="text-foreground-strong text-sm">
             {formatDate(createdAt)}
           </dd>
         </div>
-        <div className="flex items-baseline gap-4 py-2">
-          <dt className="text-foreground-muted w-20 shrink-0 text-sm">
-            登录方式
-          </dt>
+        <div className="contents">
+          <dt className="text-muted-foreground text-sm">登录方式</dt>
           <dd className="text-foreground-strong text-sm">邮箱</dd>
         </div>
       </dl>
 
-      <p className="text-foreground-muted mt-3 text-xs leading-relaxed">
+      <p className="text-muted-foreground text-sm leading-relaxed">
         档案加密保存在服务器上，按账号隔离。退出登录不会删除它——删除是下面这个独立入口。
       </p>
 
-      <div className="mt-3 flex flex-wrap items-center gap-3">
+      <Separator />
+      <div className="flex flex-wrap items-center justify-between gap-3">
         {onLogout ? (
           <Button variant="secondary" onClick={onLogout}>
             退出登录
@@ -128,9 +129,9 @@ export function ProfileAccount({
               账户也仍然保留——这是一次数据删除，不是注销账号。
             </AlertDialogDescription>
             <AlertDialogFooter>
-              <AlertDialogClose render={<Button variant="secondary" />}>
+              <AlertDialogCancel render={<Button variant="secondary" />}>
                 取消
-              </AlertDialogClose>
+              </AlertDialogCancel>
               <Button variant="destructive" onClick={onDelete}>
                 确认删除
               </Button>
@@ -138,6 +139,6 @@ export function ProfileAccount({
           </AlertDialogContent>
         </AlertDialog>
       </div>
-    </section>
+    </SettingsSection>
   )
 }

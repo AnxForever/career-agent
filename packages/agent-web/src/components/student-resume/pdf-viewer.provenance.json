@@ -1,0 +1,29 @@
+{
+  "reviewed": "2026-11-14",
+  "repository": "https://github.com/embedpdf/embed-pdf-viewer",
+  "sourceCommit": "d51ef8fdd19da37ac91805d443e561d9168c2da0",
+  "package": "@embedpdf/viewer-react",
+  "version": "3.2.0",
+  "license": "Apache-2.0",
+  "licenseSource": "https://github.com/embedpdf/embed-pdf-viewer/blob/d51ef8fdd19da37ac91805d443e561d9168c2da0/LICENSING.md",
+  "integrity": "sha512-JHQQHobgqPpWcj1Qca0NUI7jkqKYNBCe5Tq2xMvJhJvb0ou5uwkrbZhTy1hjY/2paiU4knhF0nU8cpi5ChDYCg==",
+  "officialExample": "https://github.com/embedpdf/embed-pdf-viewer/blob/d51ef8fdd19da37ac91805d443e561d9168c2da0/examples/viewer-react/src/App.tsx",
+  "officialConfiguration": [
+    "https://www.embedpdf.com/docs/viewer/react/setup",
+    "https://www.embedpdf.com/docs/viewer/react/features/turning-off",
+    "https://www.embedpdf.com/docs/viewer/react/self-hosting",
+    "https://www.embedpdf.com/docs/viewer/react/customize/layout",
+    "https://www.embedpdf.com/docs/viewer/react/customize/small-screens"
+  ],
+  "adaptation": "Use the complete published viewer and its upstream chrome. Configure read-only Chinese reading, fit-width, 12px side gutters, an upstream full-screen command, existing DeerFlow theme tokens, and no comments/file opening/editing/tabs/download/print. Full-screen lifecycle invokes upstream zoom:100 on entry and zoom:fit-width on exit. Actual opened-document events report page count. The workspace remains the owner of PDF bytes and downloads.",
+  "dependencyException": "The complete PDF tool uses internal Preact and EmbedPDF UI in a shadow root. It adds no second application icon/primitive/motion/state package. Do not use its UI runtime for the surrounding application. No CloudPDF server or cloud engine is used.",
+  "assetPolicy": "Use the installed package's default local engine. Next.js emits WASM and workers from these packages into the app build, with no public-CDN configuration. Browser network verification is still required for each supported toolchain.",
+  "navigation": {
+    "api": "Viewer.forDocument(documentId).tryGet('stage').goToPage(page - 1, { behavior: 'instant' })",
+    "input": "Optional navigation { src, page (one-based), requestId }. The workspace continues to key each new Blob by its URL.",
+    "binding": "Apply only to the source captured by this onReady mount and its active opened document, with an integer page within the actual page count. Old viewer/source notifications cannot redirect a new PDF.",
+    "readiness": "Defer through requestAnimationFrame and public Stage viewport readiness; retain pending requests before onOpened or while Stage is unavailable. A new requestId can revisit the same page.",
+    "cleanup": "Cancel pending frames and release the public viewer watcher, opened-document subscription and existing listeners on replacement/unmount."
+  },
+  "verificationBoundary": "Mocked component tests verify configuration, source identity, navigation/readiness and error cleanup only; actual PDF rendering, source-local resource loading and full-screen/mobile/page-navigation interaction require browser acceptance."
+}

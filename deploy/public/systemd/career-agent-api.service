@@ -1,0 +1,40 @@
+[Unit]
+Description=Career Agent public-beta API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=career-agent
+Group=career-agent
+WorkingDirectory=/opt/career-agent/current/api
+EnvironmentFile=/etc/career-agent/api.env
+Environment=NODE_ENV=production
+Environment=PORT=8789
+Environment=RESUME_AGENT_HOST=127.0.0.1
+Environment=RESUME_AGENT_RUN_STORE=sqlite
+Environment=RESUME_AGENT_AUTH_MODE=enabled
+Environment=RESUME_AGENT_DEPLOYMENT=public
+Environment=RESUME_AGENT_RUN_DB_PATH=/var/lib/career-agent/runs.sqlite
+Environment=RESUME_AGENT_AUTH_DB_PATH=/var/lib/career-agent/auth.sqlite
+Environment=RESUME_AGENT_PDF_MODE=isolated
+Environment=RESUME_AGENT_RECOVERY_LIMIT=100
+Environment=TMPDIR=/var/tmp
+UMask=0077
+ExecStart=/usr/bin/node /opt/career-agent/current/api/dist/server.js
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=75s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/career-agent /var/cache/career-agent
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=true
+TasksMax=256
+MemoryMax=2G
+CPUQuota=200%
+
+[Install]
+WantedBy=multi-user.target

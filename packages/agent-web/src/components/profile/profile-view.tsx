@@ -1,6 +1,10 @@
 /**
  * MIT License
  *
+ * Copyright (c) 2025 Bytedance Ltd. and/or affiliates.
+ * Copyright (c) 2025-2026 DeerFlow Authors.
+ *
+ * Copyright (c) 2025 ShadcnStore
  * Copyright (c) 2023–Present PPResume (https://ppresume.com)
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -24,17 +28,21 @@
 
 'use client'
 
-import { Alert, AlertDescription, AlertTitle } from '@appica/ui-react/alert'
-import { Avatar, AvatarFallback } from '@appica/ui-react/avatar'
-import { Button } from '@appica/ui-react/button'
-import { Toc, TocItem, TocLink, TocList } from '@appica/ui-react/toc'
+// Settings navigation/content composition: DeerFlow workspace/settings/settings-dialog.tsx,
+// a68dc2a1a01d776e45cee10b600105beef44f059 (MIT). Existing anchors and save owner retained.
+
+import { Files, FileText, SlidersHorizontal, UserRound } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Button } from '@/components/deerflow/ui/button'
 import { ProfileAccount } from '@/components/profile/profile-account'
 import { ProfileMaterials } from '@/components/profile/profile-materials'
 import { ProfilePreferences } from '@/components/profile/profile-preferences'
 import { ProfileResume } from '@/components/profile/profile-resume'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Toc, TocItem, TocLink, TocList } from '@/components/ui/toc'
 import type { AgentApiClient, AuthUser } from '@/lib/api/client'
 import type { ProfileSummary } from '@/lib/api/types'
+import type { LocalProfileSaveResult } from '@/lib/local-profile'
 import {
   clearLegacyResume,
   EMPTY_PROFILE,
@@ -44,10 +52,10 @@ import {
 } from '@/lib/profile'
 
 const SECTIONS = [
-  { id: 'profile-resume', label: '档案' },
-  { id: 'profile-preferences', label: '偏好' },
-  { id: 'profile-materials', label: '材料' },
-  { id: 'profile-account', label: '账户' },
+  { id: 'profile-resume', label: '档案', icon: FileText },
+  { id: 'profile-preferences', label: '偏好', icon: SlidersHorizontal },
+  { id: 'profile-materials', label: '材料', icon: Files },
+  { id: 'profile-account', label: '账户', icon: UserRound },
 ] as const
 
 type LoadState =
@@ -66,6 +74,14 @@ export interface ProfileViewProps {
    * editor whose saves silently go nowhere.
    */
   supportsProfile: boolean
+  /** Local browser storage is enabled only for the explicit no-auth mode. */
+  localProfileMode?: boolean
+  /** Last explicitly saved local profile; null means nothing is persisted yet. */
+  localProfile?: ProfileDraft | null
+  localProfileLoadError?: string | null
+  onSaveLocalProfile?: (
+    draft: ProfileDraft
+  ) => LocalProfileSaveResult | Promise<LocalProfileSaveResult>
   /** Styles and formats from `GET /v1/capabilities`; never a hard-coded list. */
   styleOptions: Array<{ id: string; label: string; description: string }>
   formatOptions: string[]
@@ -73,23 +89,23 @@ export interface ProfileViewProps {
   /** Lifted so the launcher can use the saved profile as a run's default. */
   onProfileChange: (draft: ProfileDraft) => void
   onLogout?: (() => void) | undefined
-}
-
-function initialsOf(user: AuthUser | null): string {
-  const email = user?.email ?? ''
-  const name = email.split('@')[0] ?? ''
-  return name.slice(0, 1).toLocaleUpperCase('en-US') || '?'
+  onUnsavedChange?: (dirty: boolean) => void
 }
 
 export function ProfileView({
   client,
   user,
   supportsProfile,
+  localProfileMode = false,
+  localProfile = null,
+  localProfileLoadError = null,
+  onSaveLocalProfile,
   styleOptions,
   formatOptions,
   maxMaterials,
   onProfileChange,
   onLogout,
+  onUnsavedChange,
 }: ProfileViewProps) {
   const [load, setLoad] = useState<LoadState>({ kind: 'loading' })
   const [draft, setDraft] = useState<ProfileDraft>(EMPTY_PROFILE)
@@ -99,6 +115,7 @@ export function ProfileView({
   const [saveError, setSaveError] = useState<string | null>(null)
   const [legacy, setLegacy] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [activeSection, setActiveSection] = useState('profile-resume')
 
   const supported = {
     formats: formatOptions,
@@ -111,6 +128,7 @@ export function ProfileView({
    * and the narrowing only matters for the one normalization at load time.
    */
   const supportedRef = useRef(supported)
+  const sections = localProfileMode ? SECTIONS.slice(0, 2) : SECTIONS
   useEffect(() => {
     supportedRef.current = supported
   })
@@ -152,21 +170,74 @@ export function ProfileView({
   }, [client, onProfileChange])
 
   useEffect(() => {
+    if (localProfileMode) {
+      const next = localProfile ?? EMPTY_PROFILE
+      setDraft(next)
+      setSaved(next)
+      setSummary(null)
+      setLegacy(null)
+      setLoad({ kind: 'ready' })
+      onProfileChange(next)
+      return
+    }
     if (!supportsProfile) {
       setLoad({ kind: 'ready' })
       return
     }
     void loadProfile()
-  }, [loadProfile, supportsProfile])
+  }, [
+    loadProfile,
+    localProfile,
+    localProfileMode,
+    onProfileChange,
+    supportsProfile,
+  ])
 
   const dirty = useMemo(
     () => JSON.stringify(draft) !== JSON.stringify(saved),
     [draft, saved]
   )
 
+  useEffect(() => {
+    onUnsavedChange?.(dirty)
+    const prevent = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    if (dirty) window.addEventListener('beforeunload', prevent)
+    return () => {
+      window.removeEventListener('beforeunload', prevent)
+      onUnsavedChange?.(false)
+    }
+  }, [dirty, onUnsavedChange])
+
   async function handleSave() {
     setSaveState('saving')
     setSaveError(null)
+    if (localProfileMode) {
+      let result: LocalProfileSaveResult
+      try {
+        result = await (onSaveLocalProfile?.(draft) ?? {
+          kind: 'error',
+          message: '本机档案保存不可用。当前编辑内容仍留在页面中。',
+        })
+      } catch {
+        result = {
+          kind: 'error',
+          message: '本机档案保存失败。当前编辑内容仍留在页面中。',
+        }
+      }
+      if (result.kind === 'error') {
+        setSaveState('error')
+        setSaveError(result.message)
+        return
+      }
+      setSaved(draft)
+      setSummary(null)
+      setSaveState('saved')
+      onProfileChange(draft)
+      return
+    }
     const result = await client.putProfile({
       resumeYaml: draft.resumeYaml,
       preferences: draft.preferences,
@@ -212,41 +283,42 @@ export function ProfileView({
     setLegacy(null)
   }
 
-  if (!supportsProfile) {
+  if (!supportsProfile && !localProfileMode) {
     return (
-      <main className="mx-auto w-full max-w-[860px] px-8 pt-[8vh] pb-16">
-        <h1 className="text-foreground-strong text-[24px] font-semibold tracking-tight">
-          个人主页
-        </h1>
-        <Alert className="mt-4">
-          <AlertTitle>这台服务器还没有档案功能</AlertTitle>
-          <AlertDescription>
+      <main className="flex flex-col gap-6 px-4 py-4 lg:px-6">
+        <h1 className="text-2xl font-bold tracking-tight">个人主页</h1>
+        <div className="rounded-lg border p-6">
+          <p className="text-foreground-strong text-sm font-medium">
+            这台服务器还没有档案功能
+          </p>
+          <p className="text-foreground-muted mt-1.5 text-sm leading-relaxed">
             它响应不了
             `/v1/profile`，所以这里暂时没有可以保存的东西。升级后端之后这个页面就会可用。
-          </AlertDescription>
-        </Alert>
+          </p>
+        </div>
       </main>
     )
   }
 
   return (
-    <main className="mx-auto w-full max-w-[860px] px-8 pt-[8vh] pb-16">
-      <header className="flex items-center gap-4">
-        <Avatar size="lg" shape="circle">
-          <AvatarFallback>{initialsOf(user)}</AvatarFallback>
-        </Avatar>
+    <main className="flex min-h-0 w-full flex-1 flex-col gap-4 p-4 md:p-6">
+      <header className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0 flex-1">
-          <h1 className="text-foreground-strong text-[24px] font-semibold tracking-tight">
-            个人主页
-          </h1>
-          <p className="text-foreground-muted mt-0.5 truncate text-sm">
-            {user?.email ?? '未登录'}
-            {summary ? ' · 档案已保存' : ' · 尚未建立档案'}
+          <h1 className="text-lg font-semibold">个人主页</h1>
+          <p className="text-muted-foreground mt-1 text-sm">
+            {localProfileMode ? '单用户模式' : (user?.email ?? '未登录')}
+            {localProfileMode
+              ? localProfile
+                ? ' · 本机档案已保存'
+                : ' · 尚未保存'
+              : summary
+                ? ' · 档案已保存'
+                : ' · 尚未建立档案'}
           </p>
         </div>
         {load.kind === 'ready' ? (
-          <div className="flex shrink-0 items-center gap-2">
-            <span aria-live="polite" className="text-foreground-muted text-xs">
+          <div className="flex shrink-0 items-center gap-3">
+            <span aria-live="polite" className="text-muted-foreground text-xs">
               {saveState === 'saving'
                 ? '正在保存…'
                 : saveState === 'saved' && !dirty
@@ -256,7 +328,7 @@ export function ProfileView({
                     : ''}
             </span>
             <Button
-              variant="primary"
+              variant="default"
               size="sm"
               disabled={!dirty || saveState === 'saving'}
               onClick={() => void handleSave()}
@@ -267,109 +339,161 @@ export function ProfileView({
         ) : null}
       </header>
 
-      {load.kind === 'ready' ? (
-        <Toc
-          className="border-border mt-5 flex gap-5 border-b pb-0"
-          rootMargin="-80px 0px -60% 0px"
-        >
-          <TocList className="flex gap-5">
-            {SECTIONS.map((section) => (
-              <TocItem key={section.id}>
-                <TocLink
-                  href={`#${section.id}`}
-                  className="text-foreground-muted data-[active]:text-foreground-strong inline-block border-b-2 border-transparent pb-2 text-sm data-[active]:border-current"
-                >
-                  {section.label}
-                </TocLink>
-              </TocItem>
-            ))}
-          </TocList>
-        </Toc>
-      ) : null}
-
-      {load.kind === 'loading' ? (
-        <p className="text-foreground-muted mt-8 text-sm">正在读取档案…</p>
-      ) : null}
-
-      {load.kind === 'error' ? (
-        <Alert variant="error" className="mt-6">
-          <AlertTitle>没能读到档案</AlertTitle>
-          <AlertDescription>
-            {load.message}
-            {load.requestId ? `（requestId: ${load.requestId}）` : ''}
-          </AlertDescription>
-          <div className="mt-3">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => void loadProfile()}
-            >
-              重试
-            </Button>
-          </div>
-        </Alert>
-      ) : null}
-
-      {load.kind === 'ready' ? (
-        <>
-          {legacy ? (
-            <Alert className="mt-6">
-              <AlertTitle>发现一份保存在本机的旧简历</AlertTitle>
-              <AlertDescription>
-                它来自还没有账户档案的版本，只存在这台浏览器里、退出登录也不会清除。
-                搬进账户后会写入服务器并删掉本机那份。
-              </AlertDescription>
-              <div className="mt-3 flex gap-2">
-                <Button variant="primary" size="sm" onClick={handleMigrate}>
-                  搬进档案
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    clearLegacyResume()
-                    setLegacy(null)
-                  }}
-                >
-                  不要了，删掉
-                </Button>
+      <div
+        className={
+          load.kind === 'ready'
+            ? 'grid min-h-0 flex-1 gap-4 md:grid-cols-[220px_minmax(0,1fr)]'
+            : 'min-h-0 flex-1'
+        }
+      >
+        {load.kind === 'ready' ? (
+          <Toc
+            className="bg-sidebar min-h-0 overflow-y-auto rounded-lg border p-2"
+            rootMargin="-80px 0px -60% 0px"
+          >
+            <TocList className="space-y-1 pr-1">
+              {sections.map((section) => (
+                <TocItem key={section.id}>
+                  <TocLink
+                    href={`#${section.id}`}
+                    aria-current={
+                      activeSection === section.id ? 'location' : undefined
+                    }
+                    onClick={() => setActiveSection(section.id)}
+                    className={`flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+                      activeSection === section.id
+                        ? 'bg-primary text-primary-foreground shadow-sm'
+                        : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                    }`}
+                  >
+                    <section.icon aria-hidden="true" className="size-4" />
+                    {section.label}
+                  </TocLink>
+                </TocItem>
+              ))}
+            </TocList>
+          </Toc>
+        ) : null}
+        <div className="h-full min-h-0 overflow-y-auto rounded-lg border">
+          <div className="space-y-8 p-6">
+            {localProfileMode ? (
+              <div className="rounded-lg border bg-muted/50 p-4" role="note">
+                <p className="text-foreground-strong text-sm font-medium">
+                  仅保存在此浏览器
+                </p>
+                <p className="text-foreground-muted mt-1.5 text-xs leading-relaxed">
+                  单用户模式下，档案只会在你点击“保存”后写入本机浏览器，不会上传到服务器。它没有服务端加密，同一浏览器配置文件的其他使用者或同源脚本可能读取；清除本站数据或更换浏览器后无法恢复。
+                </p>
+                {localProfileLoadError ? (
+                  <p className="text-error-emphasis mt-2 text-xs" role="alert">
+                    {localProfileLoadError}
+                  </p>
+                ) : null}
               </div>
-            </Alert>
-          ) : null}
+            ) : null}
 
-          {saveState === 'error' && saveError ? (
-            <Alert variant="error" className="mt-6">
-              <AlertTitle>保存失败</AlertTitle>
-              <AlertDescription>{saveError}</AlertDescription>
-            </Alert>
-          ) : null}
+            {load.kind === 'loading' ? (
+              <p className="text-foreground-muted mt-8 text-sm">
+                正在读取档案…
+              </p>
+            ) : null}
 
-          <div className="mt-8 flex flex-col gap-10">
-            <ProfileResume
-              resumeYaml={draft.resumeYaml}
-              onChange={(resumeYaml) => setDraft({ ...draft, resumeYaml })}
-            />
-            <ProfilePreferences
-              preferences={draft.preferences}
-              styleOptions={styleOptions}
-              formatOptions={formatOptions}
-              onChange={(preferences) => setDraft({ ...draft, preferences })}
-            />
-            <ProfileMaterials
-              materials={draft.materials}
-              maxMaterials={maxMaterials}
-              onChange={(materials) => setDraft({ ...draft, materials })}
-            />
-            <ProfileAccount
-              user={user}
-              createdAt={summary?.createdAt}
-              onLogout={onLogout}
-              deleting={deleting}
-              onDelete={() => void handleDelete()}
-            />
+            {load.kind === 'error' ? (
+              <Alert variant="destructive" className="mt-6">
+                <AlertTitle>没能读到档案</AlertTitle>
+                <AlertDescription>
+                  {load.message}
+                  {load.requestId ? `（requestId: ${load.requestId}）` : ''}
+                </AlertDescription>
+                <div className="mt-3">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void loadProfile()}
+                  >
+                    重试
+                  </Button>
+                </div>
+              </Alert>
+            ) : null}
+
+            {load.kind === 'ready' ? (
+              <>
+                {!localProfileMode && legacy ? (
+                  <Alert className="mt-6">
+                    <AlertTitle>发现一份保存在本机的旧简历</AlertTitle>
+                    <AlertDescription>
+                      它来自还没有账户档案的版本，只存在这台浏览器里、退出登录也不会清除。
+                      搬进账户后会写入服务器并删掉本机那份。
+                    </AlertDescription>
+                    <div className="mt-3 flex gap-2">
+                      <Button
+                        variant="default"
+                        size="sm"
+                        onClick={handleMigrate}
+                      >
+                        搬进档案
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          clearLegacyResume()
+                          setLegacy(null)
+                        }}
+                      >
+                        不要了，删掉
+                      </Button>
+                    </div>
+                  </Alert>
+                ) : null}
+
+                {saveState === 'error' && saveError ? (
+                  <Alert variant="destructive" className="mt-6">
+                    <AlertTitle>保存失败</AlertTitle>
+                    <AlertDescription>{saveError}</AlertDescription>
+                  </Alert>
+                ) : null}
+
+                <div className="space-y-8">
+                  <ProfileResume
+                    resumeYaml={draft.resumeYaml}
+                    onChange={(resumeYaml) =>
+                      setDraft({ ...draft, resumeYaml })
+                    }
+                  />
+                  <ProfilePreferences
+                    preferences={draft.preferences}
+                    styleOptions={styleOptions}
+                    formatOptions={formatOptions}
+                    onChange={(preferences) =>
+                      setDraft({ ...draft, preferences })
+                    }
+                  />
+                  {!localProfileMode ? (
+                    <>
+                      <ProfileMaterials
+                        materials={draft.materials}
+                        maxMaterials={maxMaterials}
+                        onChange={(materials) =>
+                          setDraft({ ...draft, materials })
+                        }
+                      />
+                      <ProfileAccount
+                        user={user}
+                        createdAt={summary?.createdAt}
+                        onLogout={onLogout}
+                        deleting={deleting}
+                        onDelete={() => void handleDelete()}
+                      />
+                    </>
+                  ) : null}
+                </div>
+              </>
+            ) : null}
           </div>
-        </>
-      ) : null}
+        </div>
+      </div>
     </main>
   )
 }

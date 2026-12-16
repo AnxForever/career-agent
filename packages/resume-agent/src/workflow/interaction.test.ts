@@ -349,6 +349,76 @@ describe('structured human interaction', () => {
     ])
   })
 
+  it('keeps a unique deterministic question id', () => {
+    const [interaction] = createInteractionRequests([
+      {
+        id: 'conflict:content.basics.phone:abc123',
+        field: 'content.basics.phone',
+        question: 'Which phone number is correct?',
+        reason: 'The uploaded materials disagree.',
+        severity: 'blocking',
+      },
+    ])
+
+    expect(interaction?.id).toBe('conflict:content.basics.phone:abc123')
+  })
+
+  it('falls back to positional ids for duplicate or malformed question ids', () => {
+    const interactions = createInteractionRequests([
+      {
+        id: 'conflict:content.basics.phone:abc123',
+        field: 'content.basics.phone',
+        question: 'Which phone number is correct?',
+        reason: 'The uploaded materials disagree.',
+        severity: 'blocking',
+      },
+      {
+        id: 'conflict:content.basics.phone:abc123',
+        field: 'content.basics.email',
+        question: 'Which email address is correct?',
+        reason: 'The uploaded materials disagree.',
+        severity: 'blocking',
+      },
+      {
+        id: 'not a valid id',
+        field: 'content.basics.name',
+        question: 'What is your full name?',
+        reason: 'The name is missing.',
+        severity: 'important',
+      },
+    ])
+
+    expect(interactions.map((interaction) => interaction.id)).toEqual([
+      'candidate-normalization:1',
+      'candidate-normalization:2',
+      'candidate-normalization:3',
+    ])
+  })
+
+  it('never lets a late claimed id reuse an id already assigned positionally', () => {
+    const question = (index: number, id?: string) => ({
+      ...(id ? { id } : {}),
+      field: `content.basics.field${index}`,
+      question: `Question ${index}?`,
+      reason: 'A value is missing.',
+      severity: 'important' as const,
+    })
+
+    const interactions = createInteractionRequests([
+      question(1),
+      question(2),
+      question(3),
+      question(4, 'candidate-normalization:3'),
+    ])
+
+    expect(interactions.map((interaction) => interaction.id)).toEqual([
+      'candidate-normalization:1',
+      'candidate-normalization:2',
+      'candidate-normalization:3',
+      'candidate-normalization:4',
+    ])
+  })
+
   it('uses safe field-specific fallbacks when the model omits control metadata', () => {
     const interactions = createInteractionRequests([
       {

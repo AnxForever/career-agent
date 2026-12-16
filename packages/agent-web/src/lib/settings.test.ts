@@ -24,6 +24,18 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+it('does not persist credentials, query secrets or executable protocols as backend settings', () => {
+  store.clear()
+  for (const baseUrl of [
+    'https://viewer:private-marker@example.test/api',
+    'https://example.test/api?key=private-marker',
+    'javascript:private-marker',
+  ]) {
+    saveSettings({ baseUrl })
+    expect(localStorage.getItem(SETTINGS_STORAGE_KEY)).toBeNull()
+  }
+})
+
 const store = new Map<string, string>()
 
 vi.stubGlobal('localStorage', {
@@ -48,9 +60,12 @@ import {
   clearLocalData,
   DRAFT_STORAGE_PREFIX,
   defaultSettings,
+  LOCAL_DATA_CLEARED_EVENT,
+  LOCAL_PROFILE_STORAGE_PREFIX,
   loadSettings,
   normalizeBaseUrl,
   RUNS_STORAGE_KEY,
+  RUNS_STORAGE_PREFIX,
   SETTINGS_STORAGE_KEY,
   saveSettings,
 } from '@/lib/settings'
@@ -119,15 +134,32 @@ describe('clearLocalData', () => {
     store.clear()
     store.set(SETTINGS_STORAGE_KEY, '{}')
     store.set(RUNS_STORAGE_KEY, '[]')
+    store.set(`${RUNS_STORAGE_PREFIX}https%3A%2F%2Fapi.example`, '[]')
     store.set(`${DRAFT_STORAGE_PREFIX}abc`, 'draft')
+    store.set(`${LOCAL_PROFILE_STORAGE_PREFIX}same-origin`, 'profile')
     store.set('unrelated-app-key', 'keep me')
 
     clearLocalData()
 
     expect(store.has(SETTINGS_STORAGE_KEY)).toBe(false)
     expect(store.has(RUNS_STORAGE_KEY)).toBe(false)
+    expect(store.has(`${RUNS_STORAGE_PREFIX}https%3A%2F%2Fapi.example`)).toBe(
+      false
+    )
     expect(store.has(`${DRAFT_STORAGE_PREFIX}abc`)).toBe(false)
+    expect(store.has(`${LOCAL_PROFILE_STORAGE_PREFIX}same-origin`)).toBe(false)
     expect(store.get('unrelated-app-key')).toBe('keep me')
+  })
+
+  it('notifies the open app so memory-only drafts are cleared too', () => {
+    store.clear()
+    const listener = vi.fn()
+    window.addEventListener(LOCAL_DATA_CLEARED_EVENT, listener)
+
+    clearLocalData()
+
+    expect(listener).toHaveBeenCalledTimes(1)
+    window.removeEventListener(LOCAL_DATA_CLEARED_EVENT, listener)
   })
 })
 

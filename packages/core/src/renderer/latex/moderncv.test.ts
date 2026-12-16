@@ -188,6 +188,33 @@ describe('ModerncvBase', () => {
       expect(result).toContain('\\renewcommand*{\\cvitemwithcomment}')
     })
 
+    it('widens the hints column for CJK classic dates after page geometry is set', () => {
+      const cjkResume = cloneDeep(resume)
+      cjkResume.locale = { ...cjkResume.locale, language: 'zh-hans' }
+
+      const renderer = new ModerncvClassicRenderer(cjkResume, layoutIndex)
+      const result = renderer.renderPreamble()
+      const geometryIndex = result.indexOf('\\usepackage[top=')
+      const hintsColumnIndex = result.indexOf(
+        '\\setlength{\\hintscolumnwidth}{0.28\\textwidth}'
+      )
+
+      expect(hintsColumnIndex).toBeGreaterThan(geometryIndex)
+      expect(result).toContain('\\recomputelengths')
+    })
+
+    it('does not widen the hints column for non-CJK or other ModernCV styles', () => {
+      const englishClassic = new ModerncvClassicRenderer(resume, layoutIndex)
+      const cjkResume = cloneDeep(resume)
+      cjkResume.locale = { ...cjkResume.locale, language: 'zh-hans' }
+      const cjkBanking = new ModerncvBankingRenderer(cjkResume, layoutIndex)
+
+      expect(englishClassic.renderPreamble()).not.toContain(
+        '\\hintscolumnwidth'
+      )
+      expect(cjkBanking.renderPreamble()).not.toContain('\\hintscolumnwidth')
+    })
+
     it('should render correct layout configuration', () => {
       const result = renderer.renderPreamble()
 
@@ -807,6 +834,77 @@ describe('ModerncvBase', () => {
       expect(result).toContain(`{${name}}`)
       expect(result).toContain(`{\\url{${url}}}`)
       expect(result).toContain(`\\textbf{Keywords}: ${keywords.join(', ')}`)
+    })
+
+    it('keeps long project links clickable without printing the full path', () => {
+      const url =
+        'https://example.com/projects/long-reference-path-for-wrapping-and-readable-export-validation'
+      resume.content.projects = [
+        {
+          name: 'Long URL project',
+          description: 'Project Description',
+          startDate: '2025-03',
+          endDate: '2025-06',
+          url,
+          summary: '',
+          keywords: [],
+        },
+      ]
+
+      renderer = new ModerncvBankingRenderer(resume, layoutIndex)
+      const result = renderer.renderProjects()
+
+      expect(result).toContain(`\\href{${url}}{example.com/...}`)
+      expect(result).not.toContain(`\\url{${url}}`)
+    })
+
+    it('wraps project entries in the page-break-aware command', () => {
+      resume.content.projects = [
+        {
+          name: 'Short project',
+          description: 'Project Description',
+          startDate: '2025-03',
+          endDate: '2025-06',
+          url: '',
+          summary: 'A short project summary.',
+          keywords: [],
+        },
+      ]
+
+      renderer = new ModerncvBankingRenderer(resume, layoutIndex)
+
+      expect(renderer.renderProjects()).toContain('\\yamlresumeKeepEntry{')
+      expect(renderer.renderPreamble()).toContain(
+        '\\newcommand{\\yamlresumeKeepEntry}[1]'
+      )
+    })
+
+    it('uses a flowing project body when the summary is too long for cventry', () => {
+      const summary = Array.from(
+        { length: 32 },
+        (_, index) =>
+          `- Flowing paragraph ${index + 1}: preserve the full project story across pages.`
+      ).join('\n')
+      resume.content.projects = [
+        {
+          name: 'Long flow project',
+          description: 'A project that must continue across pages.',
+          startDate: '2025-03',
+          endDate: '2025-06',
+          url: '',
+          summary,
+          keywords: [],
+        },
+      ]
+
+      renderer = new ModerncvClassicRenderer(resume, layoutIndex)
+      const result = renderer.renderProjects()
+
+      expect(result).toContain(
+        '\\yamlresumeKeepEntry{\\noindent\\textbf{Long flow project}'
+      )
+      expect(result).toContain('Flowing paragraph 32')
+      expect(result).not.toContain('\\cventry')
     })
   })
 

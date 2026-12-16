@@ -1,0 +1,309 @@
+{
+  "reviewed": "2026-11-14",
+  "repository": "https://github.com/bytedance/deer-flow",
+  "commit": "a68dc2a1a01d776e45cee10b600105beef44f059",
+  "license": "MIT",
+  "licenseFile": "UPSTREAM-LICENSE.txt",
+  "userSelection": "Complete DeerFlow Agent workspace approved after original website screenshots.",
+  "components": [
+    {
+      "local": "src/components/deerflow/workspace-container.tsx",
+      "sha256": "33501f92097f24be7e4fad592c717e081b1dbf587af03d569cb81bc466828ce8",
+      "source": [
+        {
+          "path": "frontend/src/components/workspace/workspace-container.tsx",
+          "url": "https://github.com/bytedance/deer-flow/blob/a68dc2a1a01d776e45cee10b600105beef44f059/frontend/src/components/workspace/workspace-container.tsx",
+          "sha256": "eeb8240205b5f6b674950f6d2677753923f5e60eed49b8f5ff05e870111bdb72"
+        }
+      ],
+      "adaptation": "Actual workspace body/container anatomy; existing route content is the child."
+    },
+    {
+      "local": "src/components/deerflow/workspace-header.tsx",
+      "sha256": "795c2646113d69ce0112c49625aca149a97fc29e5e813bf3346db33b4ed3055d",
+      "source": [
+        {
+          "path": "frontend/src/components/workspace/chats/chat-page.tsx",
+          "url": "https://github.com/bytedance/deer-flow/blob/a68dc2a1a01d776e45cee10b600105beef44f059/frontend/src/components/workspace/chats/chat-page.tsx",
+          "sha256": "a9bf1502565fb804860e97d0fc86b2f34cdbe7302a3f51995d54a9cac214788d"
+        },
+        {
+          "path": "frontend/src/components/workspace/workspace-sidebar-trigger.tsx",
+          "url": "https://github.com/bytedance/deer-flow/blob/a68dc2a1a01d776e45cee10b600105beef44f059/frontend/src/components/workspace/workspace-sidebar-trigger.tsx",
+          "sha256": "c45fc5d1d0068c0658a6d9f51bca4b12765fa34c05e05a60ff691598868e07ec"
+        }
+      ],
+      "adaptation": "Original single 48px header and sidebar trigger; current title/actions supplied as controlled children."
+    },
+    {
+      "local": "src/components/deerflow/input-box.tsx",
+      "sha256": "ae96984acbaeb36cb87ac636477a521d4508c2e29331cdbb0a8981520bbe19e6",
+      "source": [
+        {
+          "path": "frontend/src/components/workspace/input-box.tsx",
+          "url": "https://github.com/bytedance/deer-flow/blob/a68dc2a1a01d776e45cee10b600105beef44f059/frontend/src/components/workspace/input-box.tsx",
+          "sha256": "0572de140abd79383de5e96a0a62f1fb7e3cf2495d0e49112d3c4da2503bd822"
+        }
+      ],
+      "adaptation": "Actual composer/welcome/footer/attachment anatomy. Controlled Files and text replace source upload/thread hooks; unsupported voice/model/project selectors omitted."
+    },
+    {
+      "local": "src/components/deerflow/messages.tsx",
+      "sha256": "3b28e1229c69bb2561fb6300641f3c1f9b45f451e2fb868af29966dfa245dd51",
+      "source": [
+        {
+          "path": "frontend/src/components/ai-elements/message.tsx",
+          "url": "https://github.com/bytedance/deer-flow/blob/a68dc2a1a01d776e45cee10b600105beef44f059/frontend/src/components/ai-elements/message.tsx",
+          "sha256": "9f52d0103a96ea10fa6c7fa03f68d3632719b12494edee429fb3369d69a16b39"
+        },
+        {
+          "path": "frontend/src/components/workspace/welcome.tsx",
+          "url": "https://github.com/bytedance/deer-flow/blob/a68dc2a1a01d776e45cee10b600105beef44f059/frontend/src/components/workspace/welcome.tsx",
+          "sha256": "39fdea97a9d2e650edae895a4500a26bf2d8628500bae17f942aa606f2e59904"
+        },
+        {
+          "path": "frontend/src/components/workspace/messages/human-input-card.tsx",
+          "url": "https://github.com/bytedance/deer-flow/blob/a68dc2a1a01d776e45cee10b600105beef44f059/frontend/src/components/workspace/messages/human-input-card.tsx",
+          "sha256": "5bbc66b503d208bdd1dd8cbac2ac8e8e35dfe71fb0aa361bab6ebd8fe749224a"
+        }
+      ],
+      "adaptation": "Actual message/welcome/approval anatomy and MessageResponse; domain proposal fields use existing reviewed schema and one batch confirmation."
+    },
+    {
+      "local": "src/components/deerflow/chat-box.tsx",
+      "sha256": "34db581247ee5e420774f8075574c2886e3be483fa2df792f2de4a79609c7db8",
+      "source": [
+        {
+          "path": "frontend/src/components/workspace/chats/chat-box.tsx",
+          "url": "https://github.com/bytedance/deer-flow/blob/a68dc2a1a01d776e45cee10b600105beef44f059/frontend/src/components/workspace/chats/chat-box.tsx",
+          "sha256": "20d695f0b41e6c8ca76a3ad0bfe6a989c296fb3020cac41da5946216789d96a5"
+        }
+      ],
+      "adaptation": "Actual 60/40 resizable layout, saved drag width, 280ms pinned-width open/close, settled-zero collapse and mobile Sheet. Controlled artifact props replace thread stores."
+    },
+    {
+      "local": "src/components/deerflow/artifact-panel.tsx",
+      "sha256": "2b2241f5674585e0a538f1aa21d382b76942014a60dc25c5cac0d3b5adafef24",
+      "source": [
+        {
+          "path": "frontend/src/components/ai-elements/artifact.tsx",
+          "url": "https://github.com/bytedance/deer-flow/blob/a68dc2a1a01d776e45cee10b600105beef44f059/frontend/src/components/ai-elements/artifact.tsx",
+          "sha256": "00a18235d4e14209b10743fb06c8e2e1e3ae028470a18f52a140b4ba073072b2"
+        },
+        {
+          "path": "frontend/src/components/workspace/artifacts/artifact-file-detail.tsx",
+          "url": "https://github.com/bytedance/deer-flow/blob/a68dc2a1a01d776e45cee10b600105beef44f059/frontend/src/components/workspace/artifacts/artifact-file-detail.tsx",
+          "sha256": "63ec05955c0a8c4f348d82029067f41b04861a27f85687d1c0aebf8be07ce0bc"
+        }
+      ],
+      "adaptation": "Actual artifact primitives and native PDF preview treatment; resume edit/template/save actions replace source file actions."
+    },
+    {
+      "local": "src/components/deerflow/settings-section.tsx",
+      "sha256": "3a8e7fecf13aa884d15474ee119bb9089a73f5b2b8780491e47460593da15437",
+      "source": [
+        {
+          "path": "frontend/src/components/workspace/settings/settings-section.tsx",
+          "url": "https://github.com/bytedance/deer-flow/blob/a68dc2a1a01d776e45cee10b600105beef44f059/frontend/src/components/workspace/settings/settings-section.tsx",
+          "sha256": "c01df7ed2a9d0b489bbd164603df7c9b20368dccba03a9e1aef43d49a83a6f5b"
+        }
+      ],
+      "adaptation": "Actual plain source settings section; current supported fields only."
+    },
+    {
+      "local": "src/components/deerflow/theme-provider.tsx",
+      "sha256": "01a0cf762edc8ccdcfd447d661c744a40741f9f84c630f000e9aa8769d3fe26d",
+      "source": [
+        {
+          "path": "frontend/src/components/theme-provider.tsx",
+          "url": "https://github.com/bytedance/deer-flow/blob/a68dc2a1a01d776e45cee10b600105beef44f059/frontend/src/components/theme-provider.tsx",
+          "sha256": "4954e4abb343756aaa9e085f7a810bf4dbe92d4942738fca1181aac2d52afea6"
+        }
+      ],
+      "adaptation": "Actual next-themes wrapper. Marketing-home-only forced dark mode omitted because our root is the workspace."
+    },
+    {
+      "local": "src/components/deerflow/ai-elements/input-group.tsx",
+      "sha256": "7830562ecafdb775903da6583a6418f41b000711e087de5aec7cddf0c137c382",
+      "source": [
+        {
+          "path": "frontend/src/components/ui/input-group.tsx",
+          "url": "https://github.com/bytedance/deer-flow/blob/a68dc2a1a01d776e45cee10b600105beef44f059/frontend/src/components/ui/input-group.tsx",
+          "sha256": "c9992a5c2e30480e7604d99ac522d8bf3c1b42b73a66612f48fde7527a6e0cab"
+        }
+      ],
+      "adaptation": "Actual compound source input primitive, source visual classes, Base UI/native compatibility imports."
+    },
+    {
+      "local": "src/components/deerflow/ai-elements/prompt-input.tsx",
+      "sha256": "0cfcb879c63dd82b7c51f7736a179290b9fd3084d414c0a2b25473b582ab23dd",
+      "source": [
+        {
+          "path": "frontend/src/components/ai-elements/prompt-input.tsx",
+          "url": "https://github.com/bytedance/deer-flow/blob/a68dc2a1a01d776e45cee10b600105beef44f059/frontend/src/components/ai-elements/prompt-input.tsx",
+          "sha256": "8b38a3d0257543a0d2249b2ea050983ffdad7856aa2c701e6982d7843e29fb80"
+        }
+      ],
+      "adaptation": "Actual selected compound components; external controlled input/attachment callbacks replace source-specific stores and implicit clear behavior."
+    },
+    {
+      "local": "src/components/deerflow/ai-elements/task.tsx",
+      "sha256": "3581b8e4b630b2a5e26ac4340c50fa3d1b19910aa2ce5eff50f711f81e9b0bd5",
+      "source": [
+        {
+          "path": "frontend/src/components/ai-elements/task.tsx",
+          "url": "https://github.com/bytedance/deer-flow/blob/a68dc2a1a01d776e45cee10b600105beef44f059/frontend/src/components/ai-elements/task.tsx",
+          "sha256": "4fbed06b78d442539f92103db9794ec064c4e95c718056d273f54303db69da69"
+        }
+      ],
+      "adaptation": "Actual task disclosure. Base UI replaces Radix primitive; only returned executed steps/status rendered."
+    },
+    {
+      "local": "src/components/deerflow/ai-elements/ime.ts",
+      "sha256": "ec7684957fa119504c1f714874a158a559b68c20139e12b48089bd4f0bd83bfd",
+      "source": [
+        {
+          "path": "frontend/src/lib/ime.ts",
+          "url": "https://github.com/bytedance/deer-flow/blob/a68dc2a1a01d776e45cee10b600105beef44f059/frontend/src/lib/ime.ts",
+          "sha256": "c1cdbc41345a19d4decb89ac035eaaf78e8d7eda37bb6cb8013d0d8d1d4eb8dd"
+        }
+      ],
+      "adaptation": "Actual source guard, including the 50ms Safari composition-confirm Enter suppression."
+    },
+    {
+      "local": "src/components/deerflow/ai-elements/loader.tsx",
+      "sha256": "c45c4a5d6ac225757c04ed985f74559be397156fef57396d78013a233c5b2e77",
+      "source": [
+        {
+          "path": "frontend/src/components/ai-elements/loader.tsx",
+          "url": "https://github.com/bytedance/deer-flow/blob/a68dc2a1a01d776e45cee10b600105beef44f059/frontend/src/components/ai-elements/loader.tsx",
+          "sha256": "9e1072805cbe3e488462c06957b428ab0208161b57c21645efd5c955982e5577"
+        }
+      ],
+      "adaptation": "Actual source SVG request loader; no fabricated stages or reasoning."
+    },
+    {
+      "local": "src/components/deerflow/ai-elements/streamdown.tsx",
+      "sha256": "a7f881ed6533f35f665bbd797de8215b861100b04520f841f387a094b1f1d6ab",
+      "source": [
+        {
+          "path": "frontend/src/components/ai-elements/streamdown.tsx",
+          "url": "https://github.com/bytedance/deer-flow/blob/a68dc2a1a01d776e45cee10b600105beef44f059/frontend/src/components/ai-elements/streamdown.tsx",
+          "sha256": "7c38dafdb05dc9f7058ab3f9f6667f52caaf82f3ffa646e1a6561b0b778f5e43"
+        }
+      ],
+      "adaptation": "Actual safe renderer and fallback/recovery boundary; static assistant Markdown with default sanitization."
+    },
+    {
+      "local": "src/components/deerflow/ai-elements/clipboard.ts",
+      "sha256": "82df39ed12c0561201478d92a3c62b8a003c4683f5bb5e0c228bea378cfcb6e8",
+      "source": [
+        {
+          "path": "frontend/src/core/clipboard.ts",
+          "url": "https://github.com/bytedance/deer-flow/blob/a68dc2a1a01d776e45cee10b600105beef44f059/frontend/src/core/clipboard.ts",
+          "sha256": "d511f8b1b0345e39010235c3824ebf82ba8f86ac7e591af203038464c390a16c"
+        }
+      ],
+      "adaptation": "Actual browser clipboard fallback helper."
+    },
+    {
+      "local": "src/components/deerflow/ai-elements/fences.ts",
+      "sha256": "2938d1dda91d4f72095abbe227ed156871000390432a62ae6393aad8e9b74b68",
+      "source": [
+        {
+          "path": "frontend/src/core/streamdown/fences.ts",
+          "url": "https://github.com/bytedance/deer-flow/blob/a68dc2a1a01d776e45cee10b600105beef44f059/frontend/src/core/streamdown/fences.ts",
+          "sha256": "60938384f5ba40dcfe14c4c19b6af793158a373571671272aa476766e9f5a4b5"
+        }
+      ],
+      "adaptation": "Actual source fence helpers."
+    },
+    {
+      "local": "src/components/deerflow/ai-elements/preprocess.ts",
+      "sha256": "689b26ce726e71d49f358db9d3fe4a06546995c425e20d5f0b4e12e9e90f03ff",
+      "source": [
+        {
+          "path": "frontend/src/core/streamdown/preprocess.ts",
+          "url": "https://github.com/bytedance/deer-flow/blob/a68dc2a1a01d776e45cee10b600105beef44f059/frontend/src/core/streamdown/preprocess.ts",
+          "sha256": "624a5831f700eb8254b680d1f9b14a3a5b04db8dd62ddafdfe1598850a2a50a0"
+        },
+        {
+          "path": "frontend/src/core/messages/utils.ts",
+          "url": "https://github.com/bytedance/deer-flow/blob/a68dc2a1a01d776e45cee10b600105beef44f059/frontend/src/core/messages/utils.ts",
+          "sha256": "391153411ed4a6f2e4a8da6fee5d80fc5f2ddd90d3bc0334b2ab994128bdbee1"
+        }
+      ],
+      "adaptation": "Actual source tag stripping; only marker constants taken from message utilities to avoid backend graph imports."
+    },
+    {
+      "local": "src/components/deerflow/ui/button.tsx",
+      "sha256": "597c090e76a6c1c7cb0ec9e36b343297e7dfafef8a0e37d0ced71fb9a1a9e09a",
+      "source": [
+        {
+          "path": "frontend/src/components/ui/button.tsx",
+          "url": "https://github.com/bytedance/deer-flow/blob/a68dc2a1a01d776e45cee10b600105beef44f059/frontend/src/components/ui/button.tsx",
+          "sha256": "7d2194f28c9d64ecf733f79809146341c674748c78bea5ed53efb91c44f68fb3"
+        }
+      ],
+      "adaptation": "Actual source native branch and classes; unused Radix Slot/asChild branch omitted."
+    },
+    {
+      "local": "src/components/deerflow/ui/input.tsx",
+      "sha256": "146d2b33e7cf379f3dc2c4b7aec8bb0e0ca619c4c0bf2f3f7c325dffe773713a",
+      "source": [
+        {
+          "path": "frontend/src/components/ui/input.tsx",
+          "url": "https://github.com/bytedance/deer-flow/blob/a68dc2a1a01d776e45cee10b600105beef44f059/frontend/src/components/ui/input.tsx",
+          "sha256": "5316b2ad93e34491d5b52e87be8648d9919e89a00566b18019692b8a162b2c49"
+        }
+      ],
+      "adaptation": "Actual native source Input. Used only with explicit label association."
+    },
+    {
+      "local": "src/components/deerflow/ui/textarea.tsx",
+      "sha256": "31167b69162c6aa69e42d5d19cdf1b287f1d29489af0d07356f687e54f33e2b6",
+      "source": [
+        {
+          "path": "frontend/src/components/ui/textarea.tsx",
+          "url": "https://github.com/bytedance/deer-flow/blob/a68dc2a1a01d776e45cee10b600105beef44f059/frontend/src/components/ui/textarea.tsx",
+          "sha256": "05137f95963f795c0429206f1c44d3ddeac4adde72cb176db6aa88e2284cf336"
+        }
+      ],
+      "adaptation": "Actual source Textarea and original classes."
+    },
+    {
+      "local": "src/components/deerflow/template-showcase.tsx",
+      "sha256": "81e37d869591bba82d497b5dc67a4360765780b554b329ffa1d0d81f1968cf90",
+      "source": [
+        {
+          "path": "frontend/src/components/landing/sections/case-study-section.tsx",
+          "url": "https://github.com/bytedance/deer-flow/blob/a68dc2a1a01d776e45cee10b600105beef44f059/frontend/src/components/landing/sections/case-study-section.tsx",
+          "sha256": "46bc3797e5da9d31e68ab530a11b704dce148a1c4cecf2b05307bbbdc752bec4"
+        }
+      ],
+      "adaptation": "Original CaseStudy card/grid/thumbnail/hover presentation. Portrait PDF examples use contain, visible captions and real preview/select callbacks. Empty welcome now uses natural scrolling flow at explicit user request; active conversation composer remains the source bottom layout."
+    }
+  ],
+  "sharedCompatibility": [
+    "Existing Base UI primitives retain accessible behavior; original DeerFlow classes and starting/ending styles are mapped in shared Sheet/Dialog.",
+    "Existing factual review, scope cancellation, autosave/CAS and real PDF blob ownership stay in the Career Agent controllers.",
+    "Authentication, saved profile, job board, interview and run views are necessary domain extensions inside source workspace/settings surfaces; DeerFlow does not implement those exact business features."
+  ],
+  "styling": {
+    "source": "frontend/src/styles/globals.css",
+    "local": "src/app/globals.css",
+    "font": "Exact original system sans stack; logo serif; no Inter or remote font substituted.",
+    "adaptations": [
+      "Remove absent code/mermaid plugin CSS scan paths; retain actual installed Streamdown scan.",
+      "Remove unsupported unprefixed text-fill-color declaration.",
+      "Keep semantic state aliases for existing product statuses; source main palette remains unchanged."
+    ]
+  },
+  "dependencies": {
+    "next-themes": "0.4.6",
+    "streamdown": "2.5.0",
+    "tw-animate-css": "1.4.0"
+  },
+  "lockAlignment": "rehype-raw@7.0.0 > hast-util-raw pinned to original upstream lock 9.1.0; freshly resolved 9.2.0 failed actual Markdown rendering.",
+  "validation": "See DESIGN.md and ignored .data/deerflow-replica-20261114/logs. No real-model quality claim is made by fixture UI acceptance."
+}

@@ -1,6 +1,7 @@
 /**
  * MIT License
  *
+ * Copyright (c) 2025 ShadcnStore
  * Copyright (c) 2023–Present PPResume (https://ppresume.com)
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -22,11 +23,24 @@
  * IN THE SOFTWARE.
  */
 
+// Legacy compatibility component (not mounted by current LauncherView).
+// Layout: ShadcnStore settings/account + chat/message-input,
+// commit 866423741fa4b62d5e9427603cb2174aedf00f80 (MIT).
 'use client'
 
 import { ArrowUp, FileText, LoaderCircle, Paperclip, X } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import { PresetSelect } from '@/components/launcher/preset-select'
+import { Button } from '@/components/ui/button'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import type { ChatMessage } from '@/lib/api/client'
 import { cx } from '@/lib/cx'
 import type { AttachedFile } from '@/lib/draft'
@@ -68,14 +82,15 @@ function FileChips({ files, onRemove }: FileChipsProps) {
           <span className="text-foreground-subtle">
             {formatSize(file.size)}
           </span>
-          <button
+          <Button
             type="button"
             onClick={() => onRemove(file.id)}
             aria-label={`移除 ${file.name}`}
-            className="text-foreground-muted hover:text-foreground-strong hover:bg-[var(--overlay-hover)] flex size-4 items-center justify-center rounded-full transition-colors"
+            variant="ghost"
+            size="icon-xs"
           >
             <X size={12} />
-          </button>
+          </Button>
         </li>
       ))}
     </ul>
@@ -195,266 +210,231 @@ export function HeroComposer({
   }
 
   return (
-    <div className="w-full">
-      <section
-        className="bg-background shadow-md mb-4 rounded-md p-5"
-        aria-label="Agent 输入"
-      >
-        <div className="mb-3">
-          <h2 className="text-foreground-strong text-sm font-medium">
-            告诉我你要做什么
-          </h2>
-          <p className="text-foreground-muted mt-1 text-xs">
-            可以直接聊天，也可以在同一个输入框里附加简历或 JD 文件。
-          </p>
-        </div>
-        <div className="mb-3 flex max-h-48 flex-col gap-2 overflow-y-auto">
-          {chatMessages.map((entry, index) => (
-            <p
-              key={`${entry.role}-${index}`}
-              className={
-                entry.role === 'user'
-                  ? 'text-foreground-strong self-end rounded-md bg-secondary-subtle px-3 py-2 text-sm'
-                  : 'text-foreground rounded-md bg-background-muted px-3 py-2 text-sm'
-              }
-            >
-              {entry.content}
+    <div className="flex w-full flex-col gap-6">
+      <Card aria-label="Agent 输入">
+        <CardHeader>
+          <CardTitle>告诉我你要做什么</CardTitle>
+          <CardDescription>
+            可以直接聊天，也可以附加简历或 JD 文件。
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <div className="flex max-h-48 flex-col gap-4 overflow-y-auto">
+            {chatMessages.map((entry, index) => (
+              <p
+                key={`${entry.role}-${index}`}
+                className={cx(
+                  'max-w-[85%] whitespace-pre-wrap break-words rounded-lg px-3 py-2 text-sm',
+                  entry.role === 'user'
+                    ? 'self-end bg-primary text-primary-foreground'
+                    : 'self-start bg-muted'
+                )}
+              >
+                {entry.content}
+              </p>
+            ))}
+          </div>
+          {chatError ? (
+            <p role="alert" className="text-sm text-destructive">
+              {chatError}
             </p>
-          ))}
-        </div>
-        {chatError ? (
-          <p role="alert" className="text-error-emphasis mb-2 text-xs">
-            {chatError}
-          </p>
-        ) : null}
-        <div className="flex gap-2">
-          <input
-            value={chatInput}
-            onChange={(event) => onChatInputChange(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') void onChat()
-            }}
-            placeholder="例如：我想做一份后端工程师简历"
-            className="text-foreground-strong placeholder:text-foreground-muted min-w-0 flex-1 rounded-md bg-background-muted px-3 py-2 text-sm outline-none"
-          />
-          <button
-            type="button"
-            onClick={onChat}
-            disabled={chatBusy || chatInput.trim().length === 0}
-            className="bg-primary text-primary-foreground rounded-md px-4 py-2 text-sm font-medium disabled:opacity-50"
-          >
-            {chatBusy ? '发送中…' : '发送'}
-          </button>
-        </div>
-        {chatReady ? (
-          <button
-            type="button"
-            onClick={onGenerateFromChat}
-            disabled={submitting}
-            className="bg-secondary-emphasis text-secondary-foreground mt-3 rounded-md px-4 py-2 text-sm font-medium disabled:opacity-50"
-          >
-            根据这段对话生成简历
-          </button>
-        ) : null}
-      </section>
-      {/* Hero card: the job description is the primary "task". */}
-      <div
-        {...makeDropHandlers('job')}
-        className={cx(
-          'bg-background rounded-md p-5 transition-all',
-          dragTarget === 'job'
-            ? 'ring-secondary-emphasis shadow-xl ring-2'
-            : jobMissing
-              ? 'ring-warning-emphasis shadow-md ring-1'
-              : 'shadow-md'
-        )}
-      >
-        <div className="mb-2 flex items-center justify-between">
-          <label
-            htmlFor={jobFieldId}
-            className="text-foreground-muted text-xs font-medium"
-          >
-            岗位 JD
-          </label>
-          {jobMissing ? (
-            <span
-              id={jobRequirementId}
-              className="text-warning-emphasis text-xs font-medium"
-            >
-              必填：粘贴 JD 或上传岗位文件
-            </span>
           ) : null}
-        </div>
-        <textarea
-          id={jobFieldId}
-          ref={jobTextRef}
-          value={jobDescription}
-          onChange={(event) =>
-            onJobDescriptionChange(event.target.value.slice(0, JD_MAX_CHARS))
-          }
-          onKeyDown={handleKeyDown}
-          rows={4}
-          aria-describedby={`${jobHintId}${jobMissing ? ` ${jobRequirementId}` : ''}${canSubmit ? '' : ` ${blockerId}`}`}
-          placeholder="粘贴目标岗位 JD，交给我来帮你定制简历"
-          className="text-foreground-strong placeholder:text-foreground-muted min-h-[112px] w-full resize-none bg-transparent text-[15px] leading-relaxed outline-none"
-        />
-        <p id={jobHintId} className="sr-only">
-          必填。粘贴岗位描述原文，或上传岗位文件。至少 20 个字符。
-        </p>
-
-        <FileChips files={jobFiles} onRemove={onRemoveFile} />
-
-        <div className="mt-3 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <input
-              ref={jobFileInput}
-              type="file"
-              multiple
-              hidden
-              onChange={(event) => {
-                if (event.target.files?.length) {
-                  onAddFiles(event.target.files, 'job')
-                }
-                event.target.value = ''
+          <div className="flex gap-2 border-t pt-4">
+            <Input
+              value={chatInput}
+              onChange={(event) => onChatInputChange(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.nativeEvent.isComposing)
+                  void onChat()
               }}
+              placeholder="例如：我想做一份后端工程师简历"
             />
-            <button
+            <Button
               type="button"
-              onClick={() => jobFileInput.current?.click()}
-              className="text-foreground hover:bg-[var(--overlay-hover)] flex items-center gap-2 rounded-full px-3 py-2 text-sm transition-colors"
+              onClick={onChat}
+              disabled={chatBusy || chatInput.trim().length === 0}
             >
-              <Paperclip size={16} />
-              岗位文件
-            </button>
-            {jobDescription.length > 0 ? (
-              <span className="text-foreground-subtle text-xs tabular-nums">
-                {jobDescription.length.toLocaleString()} 字
-              </span>
-            ) : null}
+              {chatBusy ? '发送中…' : '发送'}
+            </Button>
           </div>
-
-          <div className="flex items-center gap-2">
-            <PresetSelect
-              presets={presets}
-              value={presetId}
-              onChange={onPresetChange}
-            />
-            <button
+          {chatReady ? (
+            <Button
               type="button"
-              onClick={onSubmit}
-              disabled={!canSubmit}
-              aria-label={submitting ? '正在提交' : '开始定制'}
-              aria-busy={submitting}
-              aria-describedby={canSubmit ? undefined : blockerId}
-              className={cx(
-                'flex size-10 items-center justify-center rounded-full transition-all',
-                submitting
-                  ? 'bg-primary text-primary-foreground cursor-wait'
-                  : canSubmit
-                    ? 'bg-primary text-primary-foreground hover:scale-105 hover:bg-primary-strong active:scale-95'
-                    : 'bg-[var(--overlay-active)] text-foreground-subtle cursor-not-allowed'
-              )}
+              onClick={onGenerateFromChat}
+              disabled={submitting}
             >
-              {submitting ? (
-                <LoaderCircle size={18} className="animate-spin" />
-              ) : (
-                <ArrowUp size={18} />
-              )}
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Candidate materials: a lighter strip below the hero. */}
-      <div
-        {...makeDropHandlers('candidate')}
-        className={cx(
-          'mt-4 rounded-md p-5 transition-all',
-          dragTarget === 'candidate'
-            ? 'ring-secondary-emphasis bg-secondary-subtle ring-2'
-            : candidateMissing
-              ? 'bg-warning-subtle ring-warning-emphasis ring-1'
-              : 'bg-background-subtle'
-        )}
-      >
-        <div className="mb-3 flex items-center justify-between">
-          <label
-            htmlFor={candidateFieldId}
-            className="text-foreground text-sm font-medium"
-          >
-            你的材料
-          </label>
-          {candidateMissing ? (
-            <span
-              id={candidateRequirementId}
-              className="text-warning-emphasis text-xs font-medium"
-            >
-              必填：上传简历，或粘贴文本
-            </span>
+              根据这段对话生成简历
+            </Button>
           ) : null}
-          <div>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>定制材料</CardTitle>
+          <CardDescription>提供岗位要求和真实经历后开始定制。</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-6">
+          <div
+            {...makeDropHandlers('job')}
+            className={cx(
+              'flex flex-col gap-2',
+              dragTarget === 'job' && 'rounded-md ring-2 ring-ring'
+            )}
+          >
+            <label htmlFor={jobFieldId} className="text-sm font-medium">
+              岗位 JD
+            </label>
+            {jobMissing ? (
+              <p id={jobRequirementId} className="text-sm text-destructive">
+                必填：粘贴 JD 或上传岗位文件
+              </p>
+            ) : null}
+            <Textarea
+              id={jobFieldId}
+              ref={jobTextRef}
+              value={jobDescription}
+              onChange={(event) =>
+                onJobDescriptionChange(
+                  event.target.value.slice(0, JD_MAX_CHARS)
+                )
+              }
+              onKeyDown={handleKeyDown}
+              rows={4}
+              aria-describedby={`${jobHintId}${jobMissing ? ` ${jobRequirementId}` : ''}${canSubmit ? '' : ` ${blockerId}`}`}
+              placeholder="粘贴目标岗位 JD，交给我来帮你定制简历"
+            />
+            <p id={jobHintId} className="text-xs text-muted-foreground">
+              必填。粘贴岗位描述原文，或上传岗位文件。至少 20 个字符。
+            </p>
+            <FileChips files={jobFiles} onRemove={onRemoveFile} />
+            <div className="flex items-center gap-2">
+              <input
+                ref={jobFileInput}
+                type="file"
+                multiple
+                hidden
+                onChange={(event) => {
+                  if (event.target.files?.length)
+                    onAddFiles(event.target.files, 'job')
+                  event.target.value = ''
+                }}
+              />
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => jobFileInput.current?.click()}
+              >
+                <Paperclip size={16} />
+                岗位文件
+              </Button>
+              {jobDescription.length > 0 ? (
+                <span className="text-xs text-muted-foreground">
+                  {jobDescription.length.toLocaleString()} 字
+                </span>
+              ) : null}
+            </div>
+          </div>
+          <div
+            {...makeDropHandlers('candidate')}
+            className={cx(
+              'flex flex-col gap-2 border-t pt-6',
+              dragTarget === 'candidate' && 'rounded-md ring-2 ring-ring'
+            )}
+          >
+            <label htmlFor={candidateFieldId} className="text-sm font-medium">
+              你的材料
+            </label>
+            {candidateMissing ? (
+              <p
+                id={candidateRequirementId}
+                className="text-sm text-destructive"
+              >
+                必填：上传简历，或粘贴文本
+              </p>
+            ) : null}
+            <Textarea
+              id={candidateFieldId}
+              ref={yamlTextRef}
+              value={candidateYaml}
+              onChange={(event) => onCandidateYamlChange(event.target.value)}
+              rows={3}
+              aria-describedby={`${candidateHintId}${candidateMissing ? ` ${candidateRequirementId}` : ''}${canSubmit ? '' : ` ${blockerId}`}`}
+              placeholder="有现成的简历就上传 PDF / Word；也可以直接粘贴简历文本或 YAMLResume 内容"
+            />
+            <p
+              id={candidateHintId}
+              className="text-xs leading-relaxed text-muted-foreground"
+            >
+              必填。支持 PDF、Word、Markdown、纯文本和
+              YAMLResume；项目说明、作品集、证书也可以一起传。
+            </p>
+            <FileChips files={candidateFiles} onRemove={onRemoveFile} />
             <input
               ref={candidateFileInput}
               type="file"
               multiple
               hidden
               onChange={(event) => {
-                if (event.target.files?.length) {
+                if (event.target.files?.length)
                   onAddFiles(event.target.files, 'candidate')
-                }
                 event.target.value = ''
               }}
             />
-            <button
+            <Button
               type="button"
+              size="sm"
+              variant="outline"
+              className="self-start"
               onClick={() => candidateFileInput.current?.click()}
-              className="bg-secondary-subtle text-secondary-emphasis hover:bg-secondary-soft flex items-center gap-2 rounded-full px-3 py-2 text-sm font-medium transition-colors"
             >
               <Paperclip size={16} />
               上传简历文件
-            </button>
+            </Button>
           </div>
-        </div>
-        <textarea
-          id={candidateFieldId}
-          ref={yamlTextRef}
-          value={candidateYaml}
-          onChange={(event) => onCandidateYamlChange(event.target.value)}
-          rows={3}
-          aria-describedby={`${candidateHintId}${candidateMissing ? ` ${candidateRequirementId}` : ''}${canSubmit ? '' : ` ${blockerId}`}`}
-          placeholder="有现成的简历就点右上角上传 PDF / Word；也可以直接粘贴简历文本或 YAMLResume 内容"
-          className="text-foreground-strong placeholder:text-foreground-muted break-anywhere min-h-[72px] w-full resize-none bg-transparent text-[13px] leading-relaxed outline-none"
-        />
-        <p
-          id={candidateHintId}
-          className="text-foreground-subtle mt-2 text-xs leading-relaxed"
-        >
-          必填。支持 PDF、Word、Markdown、纯文本和
-          YAMLResume；项目说明、作品集、证书也可以一起传。
-        </p>
-        <FileChips files={candidateFiles} onRemove={onRemoveFile} />
-      </div>
-
-      {submitting ? (
-        <p
-          className="text-foreground mt-3 px-1 text-sm leading-relaxed"
-          aria-live="polite"
-        >
-          正在创建运行…这一步可能要几十秒，先别关页面。
-        </p>
-      ) : blockers.length > 0 ? (
-        <p
-          id={blockerId}
-          className="text-warning-emphasis mt-3 px-1 text-sm font-medium leading-relaxed"
-          aria-live="polite"
-        >
-          还不能发送：{blockers[0]}
-        </p>
-      ) : (
-        <p id={blockerId} className="text-foreground-subtle mt-3 px-1 text-xs">
-          ⌘/Ctrl + Enter 开始 · 可直接把文件拖到卡片上 · 材料只发送到本地后端
-        </p>
-      )}
+          <div className="flex flex-col gap-3 border-t pt-6 sm:flex-row sm:items-center sm:justify-between">
+            <div className="w-full sm:max-w-xs">
+              <PresetSelect
+                presets={presets}
+                value={presetId}
+                onChange={onPresetChange}
+              />
+            </div>
+            <Button
+              type="button"
+              onClick={onSubmit}
+              disabled={!canSubmit}
+              aria-label={submitting ? '正在提交' : '开始定制'}
+              aria-busy={submitting}
+              aria-describedby={canSubmit ? undefined : blockerId}
+            >
+              {submitting ? (
+                <LoaderCircle size={18} className="animate-spin" />
+              ) : (
+                <ArrowUp size={18} />
+              )}
+              开始定制
+            </Button>
+          </div>
+          {submitting ? (
+            <p aria-live="polite" className="text-sm text-muted-foreground">
+              正在创建运行…这一步可能要几十秒，先别关页面。
+            </p>
+          ) : blockers.length > 0 ? (
+            <p
+              id={blockerId}
+              aria-live="polite"
+              className="text-sm text-destructive"
+            >
+              还不能发送：{blockers[0]}
+            </p>
+          ) : (
+            <p id={blockerId} className="text-xs text-muted-foreground">
+              ⌘/Ctrl + Enter 开始 · 可把文件拖到字段区域
+            </p>
+          )}
+        </CardContent>
+      </Card>
     </div>
   )
 }

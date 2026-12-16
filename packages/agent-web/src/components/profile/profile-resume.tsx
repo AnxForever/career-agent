@@ -1,6 +1,10 @@
 /**
  * MIT License
  *
+ * Copyright (c) 2025 Bytedance Ltd. and/or affiliates.
+ * Copyright (c) 2025-2026 DeerFlow Authors.
+ *
+ * Copyright (c) 2025 ShadcnStore
  * Copyright (c) 2023–Present PPResume (https://ppresume.com)
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -24,9 +28,12 @@
 
 'use client'
 
-import { Button } from '@appica/ui-react/button'
 import { Download, Upload } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Button } from '@/components/deerflow/ui/button'
+import { Textarea } from '@/components/deerflow/ui/textarea'
+import { SettingsSection } from '@/components/profile/settings-section'
+import { Badge } from '@/components/ui/badge'
 import {
   readResumeText,
   resumeReminders,
@@ -138,14 +145,12 @@ export function ProfileResume({ resumeYaml, onChange }: ProfileResumeProps) {
   }
 
   return (
-    <section id="profile-resume" aria-labelledby="profile-resume-title">
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <h2
-          id="profile-resume-title"
-          className="text-foreground-strong text-[17px] font-semibold tracking-tight"
-        >
-          基础简历
-        </h2>
+    <SettingsSection
+      id="profile-resume"
+      titleId="profile-resume-title"
+      title="基础简历"
+      description="维护用于岗位定制的基础内容。"
+      actions={
         <div className="flex items-center gap-1">
           <Button
             variant={mode === 'overview' ? 'secondary' : 'ghost'}
@@ -164,15 +169,15 @@ export function ProfileResume({ resumeYaml, onChange }: ProfileResumeProps) {
             编辑
           </Button>
         </div>
-      </div>
-
+      }
+    >
       {mode === 'overview' ? (
         overview ? (
           <>
             <ResumeOverviewCard overview={overview} />
             {/* The point of the overview is not to show the user their own
                 resume back, but to show what the Agent has to work with. */}
-            <div className="bg-background shadow-md mt-3 rounded-md px-5 py-4">
+            <div className="space-y-2">
               <p className="text-foreground-strong text-sm font-medium">
                 Agent 能用上什么
               </p>
@@ -225,7 +230,7 @@ export function ProfileResume({ resumeYaml, onChange }: ProfileResumeProps) {
             </div>
           </>
         ) : (
-          <div className="bg-background shadow-md mt-3 rounded-md px-5 py-6">
+          <div className="flex flex-col items-start gap-2">
             <p className="text-foreground-strong text-sm font-medium">
               {resumeYaml.trim().length === 0
                 ? '还没有基础简历'
@@ -238,7 +243,7 @@ export function ProfileResume({ resumeYaml, onChange }: ProfileResumeProps) {
             </p>
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <Button
-                variant="primary"
+                variant="default"
                 size="sm"
                 onClick={() => setMode('edit')}
               >
@@ -256,21 +261,21 @@ export function ProfileResume({ resumeYaml, onChange }: ProfileResumeProps) {
         )
       ) : (
         <div className="mt-3 flex flex-col gap-3">
-          <div className="bg-background shadow-md rounded-md px-5 py-4">
+          <div className="space-y-4">
             <label
               htmlFor="profile-resume-text"
               className="text-foreground-muted text-xs font-medium"
             >
               YAMLResume 文档，或直接粘贴纯文本
             </label>
-            <textarea
+            <Textarea
               id="profile-resume-text"
               value={resumeYaml}
               spellCheck={false}
               onChange={(event) => onChange(event.target.value)}
               rows={20}
               placeholder={'content:\n  basics:\n    name: 你的名字\n'}
-              className="text-foreground-strong bg-background-muted mt-2 w-full resize-y rounded-xs px-3 py-3 font-mono text-[13px] leading-relaxed outline-none"
+              className="mt-2 min-h-80 w-full resize-y font-mono text-[13px] leading-relaxed"
             />
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <Button
@@ -345,7 +350,7 @@ export function ProfileResume({ resumeYaml, onChange }: ProfileResumeProps) {
           event.target.value = ''
         }}
       />
-    </section>
+    </SettingsSection>
   )
 }
 
@@ -354,59 +359,59 @@ function ResumeOverviewCard({
 }: {
   overview: ReturnType<typeof summarizeResume>
 }) {
-  return (
-    <div className="bg-background shadow-md mt-3 rounded-md px-5 py-5">
-      <p className="text-foreground-strong text-lg font-semibold">
-        {overview.name || '（未填写姓名）'}
-      </p>
-      {overview.headline ? (
-        <p className="text-foreground-muted mt-0.5 text-sm">
-          {overview.headline}
-        </p>
-      ) : null}
-      <p className="text-foreground-subtle mt-2 text-xs">
-        {[overview.email, overview.location].filter(Boolean).join(' · ') ||
-          '未填写联系方式'}
-      </p>
+  // DeerFlow account-settings-page.tsx profile grid, bound to existing resume data.
+  // Section counts and keywords are Career Agent domain fields, not upstream metrics.
+  const metrics = [
+    { title: '工作经历', current: overview.counts.work },
+    { title: '项目', current: overview.counts.projects },
+    { title: '教育', current: overview.counts.education },
+    { title: '技能', current: overview.counts.skills },
+    { title: '获奖', current: overview.counts.awards },
+  ]
 
-      <dl className="border-border mt-4 grid grid-cols-2 gap-x-6 gap-y-3 border-t pt-4 sm:grid-cols-5">
-        {(
-          [
-            ['工作经历', overview.counts.work],
-            ['项目', overview.counts.projects],
-            ['教育', overview.counts.education],
-            ['技能', overview.counts.skills],
-            ['获奖', overview.counts.awards],
-          ] as const
-        ).map(([label, count]) => (
-          <div key={label}>
-            <dt className="text-foreground-muted text-xs">{label}</dt>
-            <dd className="text-foreground-strong mt-0.5 text-lg font-semibold tabular-nums">
-              {count}
-            </dd>
+  return (
+    <div className="space-y-8">
+      <dl className="grid grid-cols-[max-content_minmax(0,1fr)] items-center gap-4 text-sm">
+        <dt className="text-muted-foreground">姓名</dt>
+        <dd className="font-medium">{overview.name || '（未填写姓名）'}</dd>
+        {overview.headline ? (
+          <>
+            <dt className="text-muted-foreground">求职方向</dt>
+            <dd className="font-medium">{overview.headline}</dd>
+          </>
+        ) : null}
+        <dt className="text-muted-foreground">联系方式</dt>
+        <dd className="break-words font-medium">
+          {[overview.email, overview.location].filter(Boolean).join(' · ') ||
+            '未填写联系方式'}
+        </dd>
+      </dl>
+
+      <dl className="grid grid-cols-[max-content_minmax(0,1fr)] items-center gap-4 text-sm">
+        {metrics.map((metric) => (
+          <div key={metric.title} className="contents">
+            <dt className="text-muted-foreground">{metric.title}</dt>
+            <dd className="font-medium tabular-nums">{metric.current}</dd>
           </div>
         ))}
       </dl>
 
       {overview.latest ? (
-        <p className="text-foreground mt-4 text-sm">
-          <span className="text-foreground-muted">最近一段：</span>
-          {overview.latest}
-        </p>
+        <div className="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
+          <span className="shrink-0">最近一段：</span>
+          <span className="text-foreground">{overview.latest}</span>
+        </div>
       ) : null}
 
       {overview.keywords.length > 0 ? (
-        <ul className="mt-4 flex flex-wrap gap-2">
+        <ul className="flex flex-wrap gap-2">
           {overview.keywords.slice(0, 16).map((keyword) => (
-            <li
-              key={keyword}
-              className="bg-secondary-subtle text-secondary-emphasis rounded-full px-2.5 py-1 text-xs"
-            >
-              {keyword}
+            <li key={keyword}>
+              <Badge variant="secondary">{keyword}</Badge>
             </li>
           ))}
           {overview.keywords.length > 16 ? (
-            <li className="text-foreground-subtle px-1 py-1 text-xs">
+            <li className="text-muted-foreground text-xs">
               等 {overview.keywords.length} 个关键词
             </li>
           ) : null}
@@ -429,7 +434,7 @@ function IssueList({
   }>
 }) {
   return (
-    <div className="bg-background shadow-md rounded-md px-5 py-4">
+    <div className="space-y-4">
       <p className="text-foreground-strong text-sm font-medium">{title}</p>
       <ul className="mt-2 flex flex-col gap-1.5">
         {issues.map((issue) => (

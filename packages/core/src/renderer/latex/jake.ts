@@ -129,7 +129,9 @@ class JakeRenderer extends LatexRenderer {
     return joinNonEmptyString(
       [
         '\\usepackage{changepage}',
-        '\\usepackage[usenames,dvipsnames]{color}',
+        this.professionalPresentation
+          ? '\\usepackage[usenames,dvipsnames]{xcolor}'
+          : '\\usepackage[usenames,dvipsnames]{color}',
         '\\usepackage{enumitem}',
         this.renderFontawesome(),
         '\\usepackage[hidelinks]{hyperref}',
@@ -157,6 +159,12 @@ class JakeRenderer extends LatexRenderer {
    * Render the section formatting configuration.
    */
   private renderSectionFormatting(): string {
+    if (this.professionalPresentation) {
+      return `${this.renderProfessionalListConfig()}
+\\setlength{\\parindent}{0pt}
+\\titleformat{\\section}{\\bfseries\\raggedright\\large}{}{0em}{}[{\\color{black!40}\\titlerule[0.4pt]}]
+\\titlespacing*{\\section}{0pt}{11pt}{5pt}`
+    }
     return `% global itemize spacing
 \\setlist[itemize]{nosep}
 \\setlength{\\parindent}{0pt}
@@ -171,6 +179,14 @@ class JakeRenderer extends LatexRenderer {
    * Render the custom resume commands used by Jake's template.
    */
   private renderCustomCommands(): string {
+    if (this.professionalPresentation) {
+      return `% Professional entry heading; native commands retained otherwise
+\\newcommand{\\resumeSubheading}[4]{%
+\\begin{tabular*}{\\textwidth}[t]{l@{\\extracolsep{\\fill}}r}
+\\textbf{#1} & {\\small #2} \\\\
+{\\small #3} & {#4} \\\\
+\\end{tabular*}}`
+    }
     return `% Custom commands
 \\newcommand{\\resumeSubheading}[4]{
   \\begin{tabular*}{\\textwidth}[t]{l@{\\extracolsep{\\fill}}r}
@@ -243,6 +259,7 @@ class JakeRenderer extends LatexRenderer {
       // section formatting and custom commands
       this.renderSectionFormatting(),
       this.renderCustomCommands(),
+      this.renderKeepEntryConfig(),
     ])
   }
 
@@ -399,7 +416,7 @@ ${education
         [
           `\\resumeSubheading
 {${institution}}{${showIfNotEmpty(url, `\\href{${url}}{${url}}`)}}
-{${degreeAreaAndScore}}{${showIfNotEmpty(startDate, dateRange)}}`,
+{${degreeAreaAndScore}}{${showIfNotEmpty(startDate, this.presentationDate(dateRange))}}`,
           showIf(
             !isEmptyValue(summary) || !isEmptyValue(courses),
             `\\begin{adjustwidth}{${this.padding}}{${this.padding}}
@@ -416,7 +433,7 @@ ${joinNonEmptyString(
         '\n'
       )
   )
-  .join('\n\n')}`
+  .join(this.entrySeparator)}`
   }
 
   /**
@@ -451,7 +468,7 @@ ${work
       return joinNonEmptyString(
         [
           `\\resumeSubheading
-{${position}}{${showIfNotEmpty(startDate, dateRange)}}
+{${position}}{${showIfNotEmpty(startDate, this.presentationDate(dateRange))}}
 {${name}}{${showIfNotEmpty(url, `\\href{${url}}{${url}}`)}}`,
           showIf(
             !isEmptyValue(summary) || !isEmptyValue(keywords),
@@ -459,7 +476,10 @@ ${work
 ${joinNonEmptyString(
   [
     showIfNotEmpty(summary, `${summary}`),
-    showIfNotEmpty(keywords, `\\textbf{${terms.keywords}}${colon}${keywords}`),
+    showIfNotEmpty(
+      keywords,
+      this.renderKeywordLine(terms.keywords, colon, keywords)
+    ),
   ],
   '\n'
 )}
@@ -470,7 +490,7 @@ ${joinNonEmptyString(
       )
     }
   )
-  .join('\n\n')}`
+  .join(this.entrySeparator)}`
   }
 
   /**
@@ -511,7 +531,7 @@ ${languages
         ` \\hfill \\textbf{${terms.keywords}}${colon}${keywords}`
       )}`
   )
-  .join('\n\n')}
+  .join(this.entrySeparator)}
 \\end{adjustwidth}`
   }
 
@@ -537,6 +557,14 @@ ${languages
       return ''
     }
 
+    const inlineSkills = this.renderNameOnlySkills()
+    if (inlineSkills !== undefined) {
+      return `\\section{${sectionNames.skills}}
+\\begin{adjustwidth}{${this.padding}}{${this.padding}}
+${inlineSkills}\\par
+\\end{adjustwidth}`
+    }
+
     const {
       punctuations: { colon },
     } = getTemplateTranslations(locale?.language)
@@ -554,7 +582,7 @@ ${skills
         `${colon}${level}`
       )}${showIfNotEmpty(keywords, ` \\hfill ${keywords}`)}`
   )
-  .join('\n\n')}
+  .join(this.entrySeparator)}
 \\end{adjustwidth}`
   }
 
@@ -581,7 +609,7 @@ ${awards
     joinNonEmptyString(
       [
         `\\resumeSubheading
-{${title}}{${date}}
+{${title}}{${this.presentationDate(date)}}
 {${awarder}}{}`,
         showIfNotEmpty(
           summary,
@@ -593,7 +621,7 @@ ${summary}
       '\n'
     )
   )
-  .join('\n\n')}`
+  .join(this.entrySeparator)}`
   }
 
   /**
@@ -618,10 +646,10 @@ ${certificates
   .map(
     ({ computed: { date }, issuer, name, url }) =>
       `\\resumeSubheading
-{${name}}{${date}}
+{${name}}{${this.presentationDate(date)}}
 {${issuer}}{${showIfNotEmpty(url, `\\href{${url}}{${url}}`)}}`
   )
-  .join('\n\n')}`
+  .join(this.entrySeparator)}`
   }
 
   /**
@@ -659,7 +687,7 @@ ${summary}
       '\n'
     )
   )
-  .join('\n\n')}`
+  .join(this.entrySeparator)}`
   }
 
   /**
@@ -697,7 +725,7 @@ ${summary}
       '\n'
     )
   )
-  .join('\n\n')}`
+  .join(this.entrySeparator)}`
   }
 
   /**
@@ -730,19 +758,26 @@ ${projects
       description,
       url,
       computed: { dateRange, startDate, summary, keywords },
-    }) =>
-      joinNonEmptyString(
+    }) => {
+      const displayUrl = this.compactProjectUrl(url)
+      const projectUrl = this.professionalPresentation
+        ? this.professionalProjectLink(url)
+        : `\\href{${url}}{${displayUrl}}`
+      const entry = joinNonEmptyString(
         [
           `\\resumeSubheading
-{${name}}{${showIfNotEmpty(startDate, dateRange)}}
-{${description}}{${showIfNotEmpty(url, `\\href{${url}}{${url}}`)}}`,
+{${name}}{${showIfNotEmpty(startDate, this.presentationDate(dateRange))}}
+{${description}}{${showIfNotEmpty(url, projectUrl)}}`,
           showIf(
             !isEmptyValue(summary) || !isEmptyValue(keywords),
             `\\begin{adjustwidth}{${this.padding}}{${this.padding}}
 ${joinNonEmptyString(
   [
     showIfNotEmpty(summary, `${summary}`),
-    showIfNotEmpty(keywords, `\\textbf{${terms.keywords}}${colon}${keywords}`),
+    showIfNotEmpty(
+      keywords,
+      this.renderKeywordLine(terms.keywords, colon, keywords)
+    ),
   ],
   '\n'
 )}
@@ -751,6 +786,8 @@ ${joinNonEmptyString(
         ],
         '\n'
       )
+      return `\\yamlresumeKeepEntry{${entry}}`
+    }
   )
   .join('\n\n\\vspace{16pt}\n\n')}`
   }
@@ -783,7 +820,7 @@ ${interests
     ({ name, computed: { keywords } }) =>
       `\\textbf{${name}}${showIfNotEmpty(keywords, `${colon}${keywords}`)}`
   )
-  .join('\n\n')}
+  .join(this.entrySeparator)}
 \\end{adjustwidth}`
   }
 
@@ -813,7 +850,7 @@ ${volunteer
       joinNonEmptyString(
         [
           `\\resumeSubheading
-{${position}}{${showIfNotEmpty(startDate, dateRange)}}
+{${position}}{${showIfNotEmpty(startDate, this.presentationDate(dateRange))}}
 {${organization}}{${showIfNotEmpty(url, `\\href{${url}}{${url}}`)}}`,
           showIfNotEmpty(
             summary,
@@ -825,7 +862,7 @@ ${summary}
         '\n'
       )
   )
-  .join('\n\n')}`
+  .join(this.entrySeparator)}`
   }
 
   /**
@@ -846,17 +883,23 @@ ${summary}
    * @returns The LaTeX code for the resume
    */
   private generateTeX(): string {
-    return `${this.renderPreamble()}
-
-\\begin{document}
-
-\\begin{center}
+    const layout = this.resume.layouts?.[this.layoutIndex] as LatexLayout
+    const headerEnvironment =
+      layout?.advanced?.headerAlignment === 'left' ? 'flushleft' : 'center'
+    const header = this.professionalPresentation
+      ? this.renderProfessionalHeader(this.renderProfiles())
+      : `\\begin{${headerEnvironment}}
 ${this.renderBasics()}\\\\[3pt]
 ${joinNonEmptyString(
   [this.renderProfiles(), this.renderLocation()],
   this.separator
 )}
-\\end{center}
+\\end{${headerEnvironment}}`
+    return `${this.renderPreamble()}
+
+\\begin{document}
+
+${header}
 
 ${this.renderOrderedSections()}
 \\end{document}`

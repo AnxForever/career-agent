@@ -64,6 +64,11 @@ import {
   type HybridMatchOptions,
   type SemanticMatchSummary,
 } from '@/retrieval/hybrid'
+import {
+  type ParagraphRewriteRequest,
+  type ParagraphRewriteSuggestion,
+  suggestParagraphRewrite,
+} from '@/rewrite/paragraph'
 import { buildResumeDiff } from '@/transparency/diff'
 import { buildQualityReport } from '@/transparency/quality'
 import { buildEvidenceIndex } from '@/validation/evidence'
@@ -74,6 +79,7 @@ import {
   type RunBudgetLimits,
   toRunBudget,
 } from '@/workflow/budget'
+import { applyMaterialDecisions } from '@/workflow/material-decisions'
 
 const JOB_ANALYSIS_SYSTEM_PROMPT =
   'You are a resume tailoring analyst. Extract job requirements into the requested JSON shape. Do not invent details that are not in the job description.'
@@ -303,6 +309,14 @@ export class ResumeTailoringAgent {
     return ChatResponseSchema.parse(completion.data)
   }
 
+  async suggestRewrite(
+    request: ParagraphRewriteRequest,
+    result: TailorResumeResult,
+    options: ResumeTailoringRunOptions = {}
+  ): Promise<ParagraphRewriteSuggestion> {
+    return suggestParagraphRewrite(this.llm, request, result, options)
+  }
+
   async run(
     request: TailorResumeRequest,
     options: ResumeTailoringRunOptions = {}
@@ -436,12 +450,26 @@ export class ResumeTailoringAgent {
         : {}),
     })
 
+    // A decision the user already made about a material conflict must survive
+    // the rebuild while the materials still disagree the same way. Decisions
+    // whose conflict id changed (a material added a new value) no longer match
+    // and are dropped, so the conflict is asked again.
+    const decided = applyMaterialDecisions(
+      normalizedCandidate,
+      checkpoint.materialDecisions ?? []
+    )
+
     return {
       ...checkpoint,
       candidateArtifacts,
-      candidate: normalizedCandidate.resume,
-      questions: normalizedCandidate.questions,
-      warnings: [...checkpoint.warnings, ...normalizedCandidate.warnings],
+      candidate: decided.resume,
+      questions: decided.questions,
+      warnings: [
+        ...checkpoint.warnings,
+        ...normalizedCandidate.warnings,
+        ...decided.warnings,
+      ],
+      materialDecisions: decided.decisions,
       trace,
     }
   }
@@ -649,11 +677,21 @@ export class ResumeTailoringAgent {
       ),
     })
 
+    const selectedEvidenceIds = new Set([
+      ...matchReport.selectedEvidenceIds,
+      ...matchReport.matchedRequirements.flatMap((item) => item.evidenceIds),
+      ...draftResponse.selectedEvidenceIds,
+    ])
+    const sourceEvidence = evidence
+      .filter((item) => selectedEvidenceIds.has(item.id))
+      .map((item) => ({ ...item }))
+
     return {
       status: 'completed',
       jobSpec,
       diff,
       quality,
+      sourceEvidence,
       matchReport: {
         ...matchReport,
         selectedEvidenceIds: draftResponse.selectedEvidenceIds.length

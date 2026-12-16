@@ -22,6 +22,84 @@
  * IN THE SOFTWARE.
  */
 
+export {
+  CAREER_ASSISTANT_DECISION_SCHEMA_NAME,
+  CAREER_ASSISTANT_MAX_CALL_DURATION_MS,
+  CAREER_ASSISTANT_MAX_DECISIONS,
+  CAREER_ASSISTANT_MAX_DURATION_MS,
+  CAREER_ASSISTANT_MAX_MODEL_CALLS,
+  CAREER_ASSISTANT_MAX_TOOL_CALLS,
+  CAREER_ASSISTANT_MAX_TOTAL_TOKENS,
+  CareerAssistantRuntimeSchemas,
+  createOfflineAssistantLlm,
+  runAssistantTurn,
+} from './assistant/agent'
+export type {
+  AssistantConversationMessage,
+  AssistantDecision,
+  AssistantInterviewAnswerSubmission,
+  AssistantInterviewDimension,
+  AssistantInterviewFeedback,
+  AssistantInterviewPracticeContext,
+  AssistantJobContext,
+  AssistantPreviousInterviewAttempt,
+  AssistantPriorObservation,
+  AssistantResumeContext,
+  AssistantSession,
+  AssistantSessionResponse,
+  AssistantSessionStatus,
+  AssistantStep,
+  AssistantStepStatus,
+  AssistantTool,
+  AssistantToolQuestion,
+  AssistantToolResult,
+  AssistantTurn,
+  AssistantTurnError,
+  AssistantTurnEvent,
+  AssistantTurnEventInput,
+  AssistantTurnInput,
+  AssistantTurnInputData,
+  AssistantTurnOptions,
+  AssistantTurnPractice,
+  AssistantTurnStatus,
+  AssistantTurnUsage,
+  ModelSelectableAssistantTool,
+} from './assistant/contracts'
+export {
+  AssistantConversationMessageSchema,
+  AssistantDecisionSchema,
+  AssistantEvidenceSchema,
+  AssistantInterviewAnswerSubmissionSchema,
+  AssistantInterviewDimensionSchema,
+  AssistantInterviewFeedbackDimensionSchema,
+  AssistantInterviewFeedbackSchema,
+  AssistantInterviewPracticeContextSchema,
+  AssistantJobContextSchema,
+  AssistantJobSpecSchema,
+  AssistantMatchReportSchema,
+  AssistantPreviousInterviewAttemptSchema,
+  AssistantPriorObservationSchema,
+  AssistantResumeContextSchema,
+  AssistantRunReferenceSchema,
+  AssistantSessionResponseSchema,
+  AssistantSessionSchema,
+  AssistantSessionStatusSchema,
+  AssistantStepSchema,
+  AssistantStepStatusSchema,
+  AssistantTailorProposalSchema,
+  AssistantToolQuestionSchema,
+  AssistantToolResultSchema,
+  AssistantToolSchema,
+  AssistantTurnErrorSchema,
+  AssistantTurnEventInputSchema,
+  AssistantTurnEventSchema,
+  AssistantTurnInputSchema,
+  AssistantTurnPracticeSchema,
+  AssistantTurnSchema,
+  AssistantTurnStatusSchema,
+  AssistantTurnUsageSchema,
+  MODEL_SELECTABLE_ASSISTANT_TOOLS,
+} from './assistant/contracts'
 export type {
   AgentRunFailure,
   AgentRunStatus,
@@ -62,6 +140,7 @@ export type {
   LlmImageAttachment,
   MatchReport,
   MatchStatus,
+  MaterialDecision,
   QualityReport,
   QualityWarning,
   RenderedResume,
@@ -78,6 +157,7 @@ export type {
   TailorResumeResult,
 } from './contracts'
 export {
+  CandidateArtifactExtractionResponseSchema,
   CandidateInputSchema,
   CandidateNormalizationResponseSchema,
   ChatMessageSchema,
@@ -177,6 +257,33 @@ export {
   extractArtifacts,
 } from './input/artifacts'
 export { artifactEvidence, normalizeCandidateInput } from './input/candidate'
+export type {
+  CandidateMaterial,
+  MaterialConflict,
+  MaterialConflictValue,
+  MaterialMergeResult,
+} from './input/conflicts'
+export {
+  ENTRY_SCOPED_CONFLICT_ID_PREFIX,
+  MATERIAL_CONFLICT_ID_PREFIX,
+  materialConflictId,
+  materialConflictQuestionId,
+  materialConflictQuestions,
+  mergeCandidateMaterials,
+} from './input/conflicts'
+export type { IntraFileConflictReport } from './input/intra-file-conflicts'
+export { intraFileConflictQuestions } from './input/intra-file-conflicts'
+export {
+  canonicalEntryScope,
+  canonicalQuestionField,
+  ENTRY_SCOPED_QUESTION_ID_PREFIX,
+  isEntryScopedAnswerId,
+  isEntryScopedQuestionId,
+  isReusableAnswerId,
+  isStableQuestionId,
+  MODEL_QUESTION_ID_PREFIX,
+  modelQuestionId,
+} from './input/question-ids'
 export { createOfflineLlmClient } from './llm/offline'
 export type { OpenAICompatibleConfig } from './llm/openai-compatible'
 export {
@@ -200,6 +307,16 @@ export {
   renderResumeVariant,
   resumeToDocx,
 } from './rendering/artifacts'
+export type {
+  PdfInspectionKey,
+  PdfInspectionMeasurement,
+} from './rendering/pdf-inspection-measure'
+export type { PdfInspectorOptions } from './rendering/pdf-inspector'
+export { PdfInspector } from './rendering/pdf-inspector'
+export type { ReactivePdfCompilerOptions } from './rendering/reactive-pdf-compiler'
+export { ReactivePdfCompiler } from './rendering/reactive-pdf-compiler'
+export type { ReactiveResumeRenderInput } from './rendering/reactive-resume-input'
+export { prepareReactiveResumeInput } from './rendering/reactive-resume-input'
 export {
   applyStylePreset,
   getStylePreset,
@@ -237,6 +354,120 @@ export {
   DEFAULT_TRANSFORMERS_EMBEDDING_MODEL,
   EmbeddingModelUnavailableError,
 } from './retrieval/transformers-embeddings'
+export type {
+  ParagraphRewriteErrorCode,
+  ParagraphRewriteRequest,
+  ParagraphRewriteSuggestion,
+  ParagraphRewriteTarget,
+} from './rewrite/paragraph'
+export {
+  MAX_REWRITE_DOCUMENT_LENGTH,
+  MAX_REWRITE_EVIDENCE_ITEMS,
+  MAX_REWRITE_EVIDENCE_TEXT_LENGTH,
+  MAX_REWRITE_INSTRUCTION_LENGTH,
+  MAX_REWRITE_PARAGRAPH_LENGTH,
+  ParagraphRewriteError,
+  ParagraphRewriteRequestSchema,
+  ParagraphRewriteSuggestionSchema,
+  parseParagraphRewriteTarget,
+  suggestParagraphRewrite,
+  validateParagraphRewriteRequest,
+  validateParagraphRewriteSuggestion,
+} from './rewrite/paragraph'
+export type {
+  StudentResumeAgentLimits,
+  StudentResumeAgentOptions,
+  StudentResumeAgentResponse,
+  StudentResumeAgentTool,
+  StudentResumeAgentTrace,
+} from './student/agent'
+export {
+  runStudentResumeAgent,
+  STUDENT_AGENT_LIMITS,
+  StudentResumeAgentResponseSchema,
+  StudentResumeAgentToolSchema,
+  StudentResumeAgentTraceSchema,
+} from './student/agent'
+export type {
+  StudentAwardDraft,
+  StudentCampusActivityDraft,
+  StudentEducationDraft,
+  StudentInternshipDraft,
+  StudentProjectDraft,
+  StudentResumeBasicsDraft,
+  StudentResumeDraft,
+  StudentResumeTemplate,
+  StudentSkillDraft,
+} from './student/contracts'
+export {
+  createEmptyStudentResumeDraft,
+  STUDENT_RESUME_DRAFT_SCHEMA_VERSION,
+  STUDENT_RESUME_MAX_ENTRIES_PER_SECTION,
+  STUDENT_RESUME_MAX_TEXT_LENGTH,
+  StudentAwardDraftSchema,
+  StudentCampusActivityDraftSchema,
+  StudentEducationDraftSchema,
+  StudentInternshipDraftSchema,
+  StudentProjectDraftSchema,
+  StudentResumeBasicsDraftSchema,
+  StudentResumeDraftSchema,
+  StudentResumeTemplateSchema,
+  StudentSkillDraftSchema,
+} from './student/contracts'
+export type {
+  StudentResumeConversionResult,
+  StudentResumeIssue,
+  StudentResumeIssueCode,
+} from './student/document'
+export {
+  STUDENT_TEMPLATE_STYLE,
+  toStudentResume,
+} from './student/document'
+export type {
+  StudentInterviewCollection,
+  StudentInterviewErrorCode,
+  StudentResumeInterviewCandidate,
+  StudentResumeInterviewMessage,
+  StudentResumeInterviewOptions,
+  StudentResumeInterviewQuestion,
+  StudentResumeInterviewRequest,
+  StudentResumeInterviewResponse,
+  StudentResumeMaterialSource,
+} from './student/interview'
+export {
+  createGuidedStudentResumeInterview,
+  interviewStudentResume,
+  STUDENT_INTERVIEW_MAX_CANDIDATES,
+  STUDENT_INTERVIEW_MAX_CONTEXT_LENGTH,
+  STUDENT_INTERVIEW_MAX_HISTORY_ITEMS,
+  STUDENT_INTERVIEW_MAX_HISTORY_MESSAGE_LENGTH,
+  STUDENT_INTERVIEW_MAX_MESSAGE_LENGTH,
+  STUDENT_INTERVIEW_MAX_MODEL_CALLS,
+  STUDENT_INTERVIEW_MAX_TOTAL_TOKENS,
+  StudentInterviewCollectionSchema,
+  StudentResumeInterviewCandidateSchema,
+  StudentResumeInterviewError,
+  StudentResumeInterviewMessageSchema,
+  StudentResumeInterviewQuestionSchema,
+  StudentResumeInterviewRequestSchema,
+  StudentResumeInterviewResponseSchema,
+  validateStudentResumeInterviewRequest,
+} from './student/interview'
+export type { PdfInspectionSummary } from './student/pdf-inspection'
+export {
+  buildPdfInspectionSummary,
+  encodeInspectionHeader,
+  getExpectedPdfKeys,
+  PdfInspectionSummarySchema,
+} from './student/pdf-inspection'
+export type {
+  ReactiveResumeStudentTemplate,
+  StudentResumeTemplateMetadata,
+} from './student/template-catalog'
+export {
+  getStudentResumeTemplateMetadata,
+  isReactiveResumeStudentTemplate,
+} from './student/template-catalog'
 export { buildResumeDiff } from './transparency/diff'
 export { buildQualityReport } from './transparency/quality'
 export { buildEvidenceIndex } from './validation/evidence'
@@ -266,9 +497,11 @@ export {
 export type {
   ClaimedRunTask,
   ClaimRunTaskOptions,
+  DeleteTerminalRunResult,
   DurableRunStore,
   ResumeAgentRunServiceOptions,
   RunAnswerErrorCode,
+  RunStartConflictReason,
   RunStore,
   RunTask,
   RunTaskKind,
@@ -278,6 +511,7 @@ export {
   InMemoryRunStore,
   ResumeAgentRunService,
   RunAnswerError,
+  RunStartConflictError,
 } from './workflow/run'
 export type {
   RunStoreErrorCode,
@@ -288,3 +522,9 @@ export {
   SQLITE_RUN_STORE_SCHEMA_VERSION,
   SqliteRunStore,
 } from './workflow/sqlite-run-store'
+export type { ResumeVersion, ResumeVersionSummary } from './workflow/versions'
+export {
+  ResumeVersionError,
+  ResumeVersionService,
+  SaveResumeVersionSchema,
+} from './workflow/versions'

@@ -5,7 +5,10 @@
     "baseUrl": ".",
     "incremental": true,
     "isolatedModules": true,
-    "jsx": "preserve",
+    // Use React 19's scoped JSX namespace instead of the repo's React 18 global.
+    "jsx": "react-jsx",
+    // pnpm's hidden type hoist still contains React 18 for other workspaces.
+    "typeRoots": ["./node_modules/@types"],
     "lib": ["dom", "dom.iterable", "es2022"],
     "module": "esnext",
     "noEmit": true,

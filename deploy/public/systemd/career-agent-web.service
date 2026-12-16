@@ -1,0 +1,33 @@
+[Unit]
+Description=Career Agent public-beta web
+After=network-online.target career-agent-api.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=career-agent
+Group=career-agent
+WorkingDirectory=/opt/career-agent/current/web/standalone/packages/agent-web
+Environment=NODE_ENV=production
+Environment=HOSTNAME=127.0.0.1
+Environment=PORT=3109
+Environment=AGENT_API_INTERNAL_URL=http://127.0.0.1:8789
+Environment=NEXT_TELEMETRY_DISABLED=1
+UMask=0027
+ExecStart=/usr/bin/node /opt/career-agent/current/web/standalone/packages/agent-web/server.js
+Restart=on-failure
+RestartSec=5s
+SuccessExitStatus=143
+TimeoutStopSec=30s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=true
+TasksMax=256
+MemoryMax=2G
+CPUQuota=200%
+
+[Install]
+WantedBy=multi-user.target

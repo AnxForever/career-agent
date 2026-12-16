@@ -1,8 +1,13 @@
 # Career Agent Web 交互设计
 
-> 配套文档：[`career-agent-web-feature-brief.zh-CN.md`](./career-agent-web-feature-brief.zh-CN.md)
+> 配套文档：[`career-agent-web-feature-brief.zh-CN.md`](./career-agent-web-feature-brief.zh-CN.md)、
+> [`career-agent-local-usability.zh-CN.md`](./career-agent-local-usability.zh-CN.md)
 > 状态：Implemented for development；尚未 Operational
-> 最后复核：2026-09-16
+> 最后复核：2026-10-20
+
+当前组件与编辑流程以 [RA-021 产品完善](./career-agent-product-completion.zh-CN.md) 为准：Nova 本地源码、左侧依据/右侧审阅的可调双面板、小屏纵向布局、编辑草稿保护、用户版本与对应文件。本文保留最初的三栏与交互研究作为历史。
+
+2026-10-20 用户否定首轮视觉后的参考研究、当前视觉系统和 RA-022 台账见 [Agent Web DESIGN.md](../packages/agent-web/DESIGN.md)。布局与视觉以该文档为准，RA-021 的事实、版本与导出契约继续保留。
 
 ## 1. 设计原则
 
@@ -35,49 +40,35 @@
 
 ## 3. 输入台（`/`）
 
-单列居中，最长路径两步：给 JD、给简历。
+单列居中，输入栏使用一处文本框和“本条输入是”用途选择器。每条输入在发送前明确归类为
+岗位描述、个人经历或向 Agent 提问；上传岗位文件与上传简历材料也有独立入口。
 
-当前启动器的空态保持克制：输入区外不放重复的引导标题或说明，输入框内使用
-`请输入文字` 占位符；附件入口固定在左下角，发送入口固定在右下角。已有对话、文件标签和
-错误只在实际发生后显示，避免默认状态被提示文案占满。
+空态保持克制：输入区外不重复放引导说明，文本框按用途显示提示；已有对话、文件标签和错误只在实际发生后显示。发送入口固定在右下角。
 
 ```text
 ┌─────────────────────────────────────────────────────┐
 │  Career Agent                            ⚙ 设置     │
 ├─────────────────────────────────────────────────────┤
-│                                                     │
-│   目标岗位                                          │
+│  输入用途：[岗位描述 ▾]                              │
 │  ┌───────────────────────────────────────────────┐  │
-│  │ 粘贴 JD 文本…                                 │  │
-│  │                                               │  │
-│  │                                    1 240 字符 │  │
+│  │ 粘贴岗位 JD，或附加岗位文件…                   │  │
 │  └───────────────────────────────────────────────┘  │
-│   或拖入文件  · PDF DOCX MD HTML 截图 · 最多 8 个    │
-│                                                     │
-│   你的材料                                          │
-│  ┌───────────────────────────────────────────────┐  │
-│  │ ✓ baoanxin-resume.yml      YAMLResume · 已校验│  │
-│  │ + 补充项目说明 / 作品集 / 证书    最多 12 个   │  │
-│  └───────────────────────────────────────────────┘  │
-│                                                     │
-│   ▸ 输出偏好          ats-compact · yaml html pdf    │
-│                                                     │
-│                          ┌──────────────────────┐   │
-│                          │   开始定制            │   │
-│                          └──────────────────────┘   │
+│  [附加材料] [岗位文件]                    [发送]     │
+│  已录入岗位 0 字符 · 补充个人经历 0 字符             │
+│  ▸ 输出偏好 / 本次使用个人主页简历                   │
+│                          [开始定制简历]              │
 └─────────────────────────────────────────────────────┘
 ```
 
-关键交互：
+关键交互与事实边界：
 
-- **YAMLResume 即时校验。** 粘贴或拖入 YAML 后立刻用 `@yamlresume/core` 的
-  `ResumeSchema` 在浏览器里校验，把 clang 风格的行列错误直接标在文本域里。
-  这是唯一允许在前端做的"领域校验"，因为它是纯函数、无 I/O、与后端同一份 Schema。
-- **输出偏好默认折叠。** 默认 `ats-compact` + `yaml/html/pdf`；展开后样式与格式
-  选项全部来自 `GET /v1/capabilities`，附每个样式的 `description`。
-- **限制来自后端。** 文件数量与体积上限读 `capabilities.input.limits`，
-  超限在选择时就拒绝并说明。
-- **提交按钮的禁用理由要写出来。** 不是灰掉了就完事：写"还需要 JD（至少 20 字符）"。
+- **用途明确分流。** 岗位描述写入独立 JD 输入；个人经历只取用户明确归类的内容、已选择使用的个人主页简历或候选人材料附件；普通提问进入聊天上下文。聊天历史和 Agent 回复不会自动成为岗位文本或候选人事实。
+- **已录入输入可人工修改。** 已发送或已录入缓冲区的 JD 与个人经历可在“查看或修改已录入的材料”中分别编辑；尚未发送的当前文字仍可直接在输入框修改。切换是否使用个人主页简历只影响本次运行，不改写档案。
+- **附件分道提交。** “岗位文件”进入 `jobFiles`，“附加材料”进入 `candidateFiles`；文件名或聊天回复不作为附件事实。文件数量、单文件大小及可接受类型由 capabilities/API 契约约束。
+- **无需先聊完才能生成。** 已录入 JD 和候选人材料满足本次运行条件即可开始定制；尚未发送的岗位文本和个人经历也会进入对应输入。未发送的普通提问会阻止提交，需先发送或清空。
+- **YAMLResume 校验。** 个人主页里的可解析 YAMLResume 文档使用 `@yamlresume/core/schema` 的 `ResumeSchema` 校验；聊天输入本身不被当成 YAML 档案自动改写。
+- **输出偏好默认折叠。** 展开后样式与格式选项来自 `GET /v1/capabilities`；主页已保存偏好作为默认值，preset 仍用于命名运行。
+- **草稿边界明确。** JD、个人经历和附件在同一前端会话内可返回修改；聊天消息仅保持该会话上下文，不作为候选人事实。附件不在刷新后恢复。退出、后端或身份切换会清除会话草稿。实现与验收范围见本页配套的 RA-020 本地可用性记录。
 
 ## 4. 运行工作台（`/runs/[id]`）
 
@@ -161,18 +152,22 @@
 [`resume-agent-hitl-interaction.zh-CN.md`](./resume-agent-hitl-interaction.zh-CN.md)。
 本节只记录前端如何消费它。
 
-后端当前形状（2026-09-16）：
+后端当前形状（2026-11-12）：
 
 ```ts
 interface InteractionRequest {
-  id: string          // 稳定 ID，如 candidate-normalization:1
+  id: string          // 生产者给出的稳定 ID：question:<hash>、question:e:<hash>、
+                      //   conflict:<path>:<signature>、conflict:e:<path>:<signature>
+                      //   （条目冲突不带下标），或无法派生时回退
+                      //   candidate-normalization:<n>（仅展示，不参与裁决复用）
   field: string       // 目标字段路径，只允许 content.*
   prompt: string      // 问题正文
   reason: string      // 为什么问
   required: boolean
   severity: 'blocking' | 'important' | 'optional'
   privacy: 'standard' | 'personal' | 'sensitive'
-  control: InteractionTextControl   // 判别联合，当前只有 text
+  control: InteractionControl   // 判别联合；text、textarea、单选/多选、数字、
+                                //   日期/日期区间、url、file、confirm
 }
 ```
 
@@ -180,11 +175,15 @@ interface InteractionRequest {
 
 ```json
 {
-  "interactionId": "candidate-normalization:1",
+  "interactionId": "question:3f2a9c1d7b40",
   "idempotencyKey": "client-generated-stable-key",
   "value": "Ada Lovelace"
 }
 ```
+
+前端把 `interactionId` 视为不透明字符串：不做格式假设，也不从位置推导 id。
+稳定 id 的收益由后端兑现——重新 ingest 时同一问题可复用此前裁决；因此同一 `prompt`
+在措辞、字段、控件或选项集变化后拿到新 id 是预期行为。
 
 `idempotencyKey` 由前端生成并**在重试时保持不变**：同键同值重试返回当前 Run，
 同键不同值稳定失败。因此前端必须把 key 和这次回答绑定后存起来，
@@ -267,8 +266,7 @@ interface InteractionRequest {
 
 ### 8.1 首次运行
 
-粘贴 JD → 拖入 `resume.yml`（即时校验通过）→ 开始定制 → 跳到 `/runs/{id}`
-→ 阶段依次点亮，中栏跟随当前阶段 → 完成后中栏变汇总、右栏出预览 → 下载 PDF。
+在输入栏分别录入岗位描述与个人经历，或通过独立入口附加岗位文件和候选人材料；可选择使用个人主页简历。展开“查看或修改已录入的材料”确认实际输入 → 开始定制 → 跳到 `/runs/{id}` → 阶段依次点亮，中栏跟随当前阶段 → 完成后中栏变汇总、右栏出预览 → 下载 PDF。
 
 ### 8.2 需要补信息
 

@@ -38,11 +38,13 @@ import {
 type WorkbenchAction =
   | { type: 'event'; event: RunEvent }
   | { type: 'stop'; stop: RunStreamStop }
+  | { type: 'reset' }
 
 function reducer(
   state: WorkbenchState,
   action: WorkbenchAction
 ): WorkbenchState {
+  if (action.type === 'reset') return initialWorkbenchState()
   if (action.type === 'event') {
     return applyRunEvent(state, action.event)
   }
@@ -52,6 +54,7 @@ function reducer(
 export interface UseRunStreamResult {
   state: WorkbenchState
   stop: RunStreamStop | null
+  reconnect: () => void
 }
 
 /**
@@ -71,6 +74,7 @@ export function useRunStream(
     initialWorkbenchState
   )
   const [stop, setStop] = useState<RunStreamStop | null>(null)
+  const [connection, setConnection] = useState(() => new AbortController())
 
   useEffect(() => {
     if (!client) {
@@ -87,11 +91,25 @@ export function useRunStream(
       return { kind: 'error', message: result.error.message }
     }
     const stream = new PollingRunEventStream({ fetchRun })
+    const abort = () => stream.stop()
+    connection.signal.addEventListener('abort', abort)
     stream.subscribe((event) => dispatch({ type: 'event', event }))
     stream.onStop((next) => setStop(next))
     void stream.start()
-    return () => stream.stop()
-  }, [runId, client])
+    return () => {
+      connection.signal.removeEventListener('abort', abort)
+      stream.stop()
+    }
+  }, [runId, client, connection])
 
-  return { state, stop }
+  return {
+    state,
+    stop,
+    reconnect: () => {
+      connection.abort()
+      setStop(null)
+      dispatch({ type: 'reset' })
+      setConnection(new AbortController())
+    },
+  }
 }

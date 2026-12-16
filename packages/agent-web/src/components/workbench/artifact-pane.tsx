@@ -1,6 +1,10 @@
 /**
  * MIT License
  *
+ * Copyright (c) 2025 Bytedance Ltd. and/or its affiliates
+ * Copyright (c) 2025-2026 DeerFlow Authors
+ * Copyright (c) 2025 ShadcnStore
+ *
  * Copyright (c) 2023–Present PPResume (https://ppresume.com)
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -22,10 +26,27 @@
  * IN THE SOFTWARE.
  */
 
+// Actual DeerFlow ai-elements/artifact primitives, commit
+// a68dc2a1a01d776e45cee10b600105beef44f059 (MIT). The resume format/style
+// controls are domain extensions backed by the unchanged artifact controller.
+
 'use client'
 
 import { Download, Eye, FileCode2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import {
+  Artifact,
+  ArtifactContent,
+  ArtifactHeader,
+} from '@/components/deerflow/artifact-panel'
+import { Button } from '@/components/deerflow/ui/button'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import type { OutputArtifact, RenderedVariant } from '@/lib/api/types'
 import { cx } from '@/lib/cx'
 
@@ -91,7 +112,7 @@ export function ArtifactPane({ variants }: ArtifactPaneProps) {
 
   if (!variant) {
     return (
-      <div className="bg-background shadow-md rounded-md p-5">
+      <div className="flex h-full min-h-64 items-center justify-center p-8 text-center">
         <p className="text-foreground-muted text-sm">
           渲染完成后产物会显示在这里。
         </p>
@@ -103,66 +124,84 @@ export function ArtifactPane({ variants }: ArtifactPaneProps) {
   const hasFailures = failures.length > 0
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <div className="bg-background shadow-md rounded-md p-4">
+    <Artifact
+      data-ui-source="deerflow/ai-elements/artifact"
+      className="min-h-0 flex-1 rounded-none border-0 shadow-none"
+    >
+      <ArtifactHeader className="flex-col items-stretch gap-2 py-2">
         <div className="flex items-center justify-between gap-3">
-          <label className="flex min-w-0 flex-1 flex-col gap-1">
-            <span className="text-foreground-muted text-xs">样式</span>
-            <select
-              value={styleIndex}
-              onChange={(event) => setStyleIndex(Number(event.target.value))}
-              className="bg-background text-foreground-strong w-full rounded-xs border-0 bg-[var(--overlay-subtle)] px-2 py-2 text-sm outline-none"
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <span className="text-foreground-muted text-xs">排版样式</span>
+            <Select
+              items={variants.map((entry, index) => ({
+                value: String(index),
+                label: entry.label,
+              }))}
+              value={String(styleIndex)}
+              onValueChange={(value) => {
+                if (value !== null) setStyleIndex(Number(value))
+              }}
             >
-              {variants.map((entry, index) => (
-                <option key={entry.style} value={index}>
-                  {entry.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="flex items-center gap-1 rounded-full bg-[var(--overlay-subtle)] p-1">
-            <button
+              <SelectTrigger aria-label="样式" className="w-full max-w-[240px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {variants.map((entry, index) => (
+                  <SelectItem key={entry.style} value={String(index)}>
+                    {entry.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="ml-auto flex items-center gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
               type="button"
               onClick={() => setView('preview')}
               aria-pressed={view === 'preview'}
               className={cx(
-                'flex items-center gap-2 rounded-full px-3 py-2 text-xs font-medium transition-colors',
+                'gap-1.5',
                 view === 'preview'
-                  ? 'bg-background text-foreground-strong shadow-md'
+                  ? 'bg-secondary text-secondary-foreground'
                   : 'text-foreground-muted'
               )}
             >
               <Eye size={14} />
               预览
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
               type="button"
               onClick={() => setView('source')}
               aria-pressed={view === 'source'}
               className={cx(
-                'flex items-center gap-2 rounded-full px-3 py-2 text-xs font-medium transition-colors',
+                'gap-1.5',
                 view === 'source'
-                  ? 'bg-background text-foreground-strong shadow-md'
+                  ? 'bg-secondary text-secondary-foreground'
                   : 'text-foreground-muted'
               )}
             >
               <FileCode2 size={14} />
               源码
-            </button>
+            </Button>
           </div>
         </div>
 
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {variant.artifacts.map((artifact) => (
-            <button
+            <Button
               key={`${artifact.format}-${artifact.style}`}
-              type="button"
+              size="sm"
+              variant={artifact.format === 'pdf' ? 'default' : 'outline'}
               onClick={() => downloadArtifact(artifact)}
-              className="bg-secondary-subtle text-secondary-emphasis flex items-center gap-2 rounded-full px-3 py-2 text-xs font-medium transition-colors hover:bg-secondary-soft"
+              className="gap-1.5"
             >
               <Download size={13} />
               {FORMAT_LABELS[artifact.format] ?? artifact.format}
-            </button>
+            </Button>
           ))}
           {variant.failures.map((failure) => (
             <span
@@ -180,9 +219,9 @@ export function ArtifactPane({ variants }: ArtifactPaneProps) {
             有 {failures.length} 个格式渲染失败，其余产物不受影响，仍可下载。
           </p>
         ) : null}
-      </div>
+      </ArtifactHeader>
 
-      <div className="bg-background shadow-md min-h-0 flex-1 overflow-hidden rounded-md">
+      <ArtifactContent className="min-h-[400px] overflow-hidden bg-muted/30 p-0">
         {view === 'preview' && html ? (
           <iframe
             title="简历预览"
@@ -204,13 +243,13 @@ export function ArtifactPane({ variants }: ArtifactPaneProps) {
               '（这个样式没有可展示的文本源码）'}
           </pre>
         )}
-      </div>
+      </ArtifactContent>
 
       {variant.template ? (
-        <p className="text-foreground-subtle px-1 text-xs">
+        <p className="border-t px-4 py-2 text-xs text-muted-foreground">
           LaTeX 模板：{variant.template}
         </p>
       ) : null}
-    </div>
+    </Artifact>
   )
 }

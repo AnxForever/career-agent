@@ -36,6 +36,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
 import {
+  SQLITE_RUN_STORE_SCHEMA_VERSION,
   SqliteRunStore,
   type StoredResumeAgentRun,
 } from '@yamlresume/resume-agent'
@@ -109,7 +110,7 @@ describe('local Run database protection', () => {
 
     await expect(checkLocalRunDatabase(databasePath)).resolves.toEqual({
       state: 'ready',
-      schemaVersion: 2,
+      schemaVersion: SQLITE_RUN_STORE_SCHEMA_VERSION,
     })
 
     const entriesAfter = (await readdir(directory)).sort()
@@ -118,6 +119,67 @@ describe('local Run database protection', () => {
       entriesAfter.map((entry) => readFile(join(directory, entry)))
     )
     expect(contentsAfter).toEqual(contentsBefore)
+  })
+
+  it('reads a v2 database without mutation and migrates it when publishing a backup', async () => {
+    const directory = await temporaryDirectory()
+    const databasePath = join(directory, 'legacy-runs.sqlite')
+    const backupPath = join(directory, 'backups', 'migrated-runs.sqlite')
+    const legacyRun = storedRun('run-from-schema-v2')
+    const legacyDatabase = new DatabaseSync(databasePath)
+    legacyDatabase.exec(`
+      PRAGMA foreign_keys = ON;
+      CREATE TABLE resume_agent_runs (
+        id TEXT PRIMARY KEY,
+        revision INTEGER NOT NULL CHECK (revision >= 0),
+        record_json TEXT NOT NULL CHECK (json_valid(record_json))
+      ) STRICT;
+      CREATE TABLE resume_agent_tasks (
+        id TEXT PRIMARY KEY,
+        run_id TEXT NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('prepare', 'complete')),
+        created_at INTEGER NOT NULL,
+        available_at INTEGER NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+        lease_owner TEXT,
+        lease_expires_at INTEGER,
+        FOREIGN KEY (run_id) REFERENCES resume_agent_runs(id) ON DELETE CASCADE,
+        CHECK (
+          (lease_owner IS NULL AND lease_expires_at IS NULL) OR
+          (lease_owner IS NOT NULL AND lease_expires_at IS NOT NULL)
+        )
+      ) STRICT;
+      CREATE INDEX resume_agent_tasks_ready
+      ON resume_agent_tasks (available_at, lease_expires_at, created_at, id);
+      PRAGMA user_version = 2;
+    `)
+    legacyDatabase
+      .prepare(
+        'INSERT INTO resume_agent_runs (id, revision, record_json) VALUES (?, ?, ?)'
+      )
+      .run(legacyRun.snapshot.id, legacyRun.revision, JSON.stringify(legacyRun))
+    legacyDatabase.close()
+    const sourceBefore = await readFile(databasePath)
+
+    await expect(checkLocalRunDatabase(databasePath)).resolves.toEqual({
+      state: 'ready',
+      schemaVersion: 2,
+    })
+    expect(await readFile(databasePath)).toEqual(sourceBefore)
+
+    await backupLocalRunDatabase({
+      sourcePath: databasePath,
+      destinationPath: backupPath,
+    })
+    const migratedBackup = await openStore(backupPath)
+    await expect(migratedBackup.get(legacyRun.snapshot.id)).resolves.toEqual(
+      legacyRun
+    )
+    expect(await checkLocalRunDatabase(backupPath)).toMatchObject({
+      state: 'ready',
+      schemaVersion: SQLITE_RUN_STORE_SCHEMA_VERSION,
+    })
+    await expect(readFile(databasePath)).resolves.toEqual(sourceBefore)
   })
 
   it('reports a future Run database schema as unsupported', async () => {
@@ -145,19 +207,44 @@ describe('local Run database protection', () => {
     await expect(access(databasePath)).rejects.toMatchObject({ code: 'ENOENT' })
   })
 
-  it('refuses to inspect a Run database with pending WAL writes', async () => {
+  it('inspects a Run database whose WAL is still open without touching it', async () => {
     const directory = await temporaryDirectory()
     const databasePath = join(directory, 'active.sqlite')
     const store = await openStore(databasePath)
     await store.create(storedRun('run-still-in-wal'))
-    expect((await stat(`${databasePath}-wal`)).size).toBeGreaterThan(0)
+    const before = (await stat(`${databasePath}-wal`)).size
+    expect(before).toBeGreaterThan(0)
 
-    await expect(checkLocalRunDatabase(databasePath)).rejects.toMatchObject({
-      code: 'database_in_use',
+    await expect(checkLocalRunDatabase(databasePath)).resolves.toMatchObject({
+      state: 'ready',
+    })
+    expect((await stat(`${databasePath}-wal`)).size).toBe(before)
+  })
+
+  it('recovers a Run database whose writer died before checkpointing', async () => {
+    const directory = await temporaryDirectory()
+    const livePath = join(directory, 'live.sqlite')
+    const crashedPath = join(directory, 'crashed.sqlite')
+    const store = await openStore(livePath)
+    await store.create(storedRun('run-survives-unclean-shutdown'))
+    // Copy the database and its WAL while the writer is still open: the copy
+    // reproduces the on-disk state of a process that exited without closing.
+    await writeFile(crashedPath, await readFile(livePath))
+    await writeFile(`${crashedPath}-wal`, await readFile(`${livePath}-wal`))
+    store.close()
+
+    await expect(checkLocalRunDatabase(crashedPath)).resolves.toMatchObject({
+      state: 'ready',
+    })
+    const recovered = await openStore(crashedPath)
+    await expect(
+      recovered.get('run-survives-unclean-shutdown')
+    ).resolves.toMatchObject({
+      snapshot: { id: 'run-survives-unclean-shutdown' },
     })
   })
 
-  it('creates a private consistent backup while the source Store is open', async () => {
+  it('creates a consistent backup with POSIX privacy modes where supported', async () => {
     const directory = await temporaryDirectory()
     const sourcePath = join(directory, 'runs.sqlite')
     const destinationPath = join(directory, 'backups', 'runs.sqlite')
@@ -172,7 +259,9 @@ describe('local Run database protection', () => {
 
     expect(result.path).toBe(destinationPath)
     expect(result.sha256).toMatch(/^[a-f0-9]{64}$/)
-    expect((await stat(destinationPath)).mode & 0o777).toBe(0o600)
+    // Windows access control is verified through DACLs, not POSIX mode bits.
+    if (process.platform !== 'win32')
+      expect((await stat(destinationPath)).mode & 0o777).toBe(0o600)
     const backup = await openStore(destinationPath)
     await expect(backup.get(run.snapshot.id)).resolves.toEqual(run)
   })
@@ -220,7 +309,7 @@ describe('local Run database protection', () => {
     )
   })
 
-  it('restores a private Run database when the target does not exist', async () => {
+  it('restores a Run database with POSIX privacy modes where supported', async () => {
     const directory = await temporaryDirectory()
     const sourcePath = join(directory, 'source.sqlite')
     const backupPath = join(directory, 'backups', 'runs.sqlite')
@@ -236,7 +325,8 @@ describe('local Run database protection', () => {
     const result = await restoreLocalRunDatabase({ backupPath, targetPath })
 
     expect(result).toEqual({ path: targetPath })
-    expect((await stat(targetPath)).mode & 0o777).toBe(0o600)
+    if (process.platform !== 'win32')
+      expect((await stat(targetPath)).mode & 0o777).toBe(0o600)
     const restored = await openStore(targetPath)
     await expect(restored.get(run.snapshot.id)).resolves.toEqual(run)
   })

@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "inspectionVersion": "pdf-text-v1",
+  "revision": 6,
+  "template": "rr-bronzor",
+  "pdfSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "coverage": "complete",
+  "actualPages": 2,
+  "pages": [
+    { "page": 1, "textRows": 35, "textBandCoverage": 0.45, "textChars": 1000 },
+    { "page": 2, "textRows": 0, "textBandCoverage": 0, "textChars": 0 }
+  ],
+  "checks": [
+    { "id": "page_count", "status": "passed", "code": "pages_measured", "count": 2 },
+    { "id": "extractable_text", "status": "warning", "code": "no_extractable_text", "pages": [2], "count": 1 },
+    { "id": "short_last_page", "status": "not_checked", "code": "no_extractable_text", "pages": [2] },
+    { "id": "key_text", "status": "blocking", "code": "key_text_missing", "fields": ["basics.name", "projects.0.name"], "count": 2 },
+    { "id": "glyphs", "status": "not_checked", "code": "glyph_review_required" },
+    { "id": "provenance", "status": "not_checked", "code": "provenance_review_required" }
+  ]
+}

@@ -45,5 +45,13 @@ export const LatexLayoutSchema = z
     ...LatexTypographySchema.shape,
     ...LatexAdvancedSchema.shape,
     ...SectionsSchema.shape,
+    theme: z
+      .object({
+        color: z
+          .string()
+          .regex(/^#[0-9a-fA-F]{6}$/, 'Use a six-digit hexadecimal color.')
+          .optional(),
+      })
+      .nullish(),
   })
   .meta({ title: 'LaTeX Engine Layout' })

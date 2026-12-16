@@ -197,7 +197,7 @@ describe('InteractionCard', () => {
     expect(onStartNew).toHaveBeenCalled()
   })
 
-  it('explains a file control it cannot answer and offers a way out', () => {
+  it('submits a selected file and keeps it available after an answer error', () => {
     const req = request({
       control: {
         type: 'file',
@@ -205,22 +205,78 @@ describe('InteractionCard', () => {
         maxFiles: 1,
       },
     })
-    const onStartNew = vi.fn()
+    const onSubmit = vi.fn<(payload: AnswerPayload) => void>()
+    const props = {
+      request: req,
+      submitting: false,
+      answerError: null as string | null,
+      onSubmit,
+    }
+    const { rerender } = render(<InteractionCard {...props} />)
+    const file = new File(['sample PDF'], 'proof.pdf', {
+      type: 'application/pdf',
+    })
+
+    fireEvent.change(screen.getByLabelText('选择需要补充的文件'), {
+      target: { files: [file] },
+    })
+    fireEvent.click(screen.getByRole('button', { name: '上传并继续' }))
+
+    const firstAnswer = onSubmit.mock.calls[0]?.[0]
+    expect(firstAnswer).toMatchObject({
+      interactionId: 'q1',
+      value: [
+        {
+          fileId: expect.any(String),
+          mediaType: 'application/pdf',
+        },
+      ],
+      files: [
+        {
+          fileId: expect.any(String),
+          file,
+        },
+      ],
+    })
+
+    rerender(<InteractionCard {...props} answerError="连接失败，请重试" />)
+    expect(screen.getByText('proof.pdf')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '重试上传' }))
+
+    expect(onSubmit).toHaveBeenCalledTimes(2)
+    expect(onSubmit.mock.calls[1]?.[0]).toEqual(firstAnswer)
+  })
+
+  it('rejects a selected file whose browser media type is not accepted', () => {
+    const req = request({
+      control: {
+        type: 'file',
+        acceptedMediaTypes: ['application/pdf'],
+        maxFiles: 1,
+      },
+    })
+    const onSubmit = vi.fn<(payload: AnswerPayload) => void>()
     render(
       <InteractionCard
         request={req}
         submitting={false}
         answerError={null}
-        onSubmit={vi.fn()}
-        onStartNew={onStartNew}
+        onSubmit={onSubmit}
       />
     )
 
-    expect(screen.getByText(/需要上传文件/)).toBeTruthy()
-    fireEvent.click(
-      screen.getByRole('button', { name: '带上材料重新发起一次' })
-    )
-    expect(onStartNew).toHaveBeenCalled()
+    fireEvent.change(screen.getByLabelText('选择需要补充的文件'), {
+      target: {
+        files: [new File(['text'], 'notes.txt', { type: 'text/plain' })],
+      },
+    })
+
+    expect(screen.getByText(/不支持这个文件类型/)).toBeTruthy()
+    expect(
+      (screen.getByRole('button', { name: '上传并继续' }) as HTMLButtonElement)
+        .disabled
+    ).toBe(true)
+    expect(onSubmit).not.toHaveBeenCalled()
   })
 
   it('says why submit is blocked for a minLength text control', () => {

@@ -1,0 +1,103 @@
+{
+  "basics": {
+    "name": "陈默",
+    "headline": "2026 届本科 · 数据科学与大数据技术",
+    "target": "后端开发工程师",
+    "email": "chenmo@example.com",
+    "phone": "138-0000-0000",
+    "location": "西安",
+    "url": "https://example.com",
+    "github": "github.com/chenmo",
+    "summary": "数据科学与大数据技术专业，做过两个从 0 到 1 的后端项目：一个日均 3 万次请求的接口服务，一个 6.6 万条样本的文本分类流水线。习惯先写测试再改代码。",
+    "photo": ""
+  },
+  "education": [
+    {
+      "institution": "西安某大学",
+      "degree": "本科",
+      "area": "数据科学与大数据技术",
+      "start": "2022.09",
+      "end": "2026.06",
+      "score": "3.6/4.0",
+      "highlights": [
+        "主修课程：数据结构、数据库系统、机器学习、分布式计算",
+        "校级一等奖学金（2024、2025）"
+      ]
+    }
+  ],
+  "work": [
+    {
+      "name": "某互联网公司",
+      "position": "后端开发实习生",
+      "location": "西安",
+      "start": "2025.07",
+      "end": "2025.10",
+      "highlights": [
+        "负责订单查询接口的性能优化：把 3 次串行查询合并为一次批量查询，P95 从 480ms 降到 120ms",
+        "为 12 个接口补齐参数校验与错误码，测试覆盖率从 54% 提升到 81%",
+        "和前端、测试一起梳理了 6 个历史遗留的字段歧义问题，写进接口文档"
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "name": "中文 AI 文本检测",
+      "role": "独立完成",
+      "start": "2025.09",
+      "end": "2026.05",
+      "url": "",
+      "keywords": ["BERT", "PyTorch", "数据清洗"],
+      "highlights": [
+        "清洗 6.6 万条中文样本，移除模板化样本与标注不一致样本，减少虚高约 3 个百分点",
+        "训练 BERT 二分类模型，三套独立评估集平均准确率 98.5%",
+        "用 Temperature Scaling 校准置信度，ECE 从 0.041 降到 0.0034"
+      ]
+    },
+    {
+      "name": "校园二手交易平台",
+      "role": "后端负责人（3 人团队）",
+      "start": "2024.10",
+      "end": "2025.03",
+      "url": "",
+      "keywords": ["Node.js", "PostgreSQL", "Redis"],
+      "highlights": [
+        "设计商品、订单、聊天三个模块的表结构与接口，支撑 2000+ 注册用户",
+        "用 Redis 缓存热点商品列表，列表接口平均响应从 210ms 降到 45ms",
+        "接入图片压缩与分片上传，单张 5MB 图片上传成功率从 82% 提升到 99%"
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "category": "语言",
+      "keywords": ["Python", "TypeScript", "SQL", "Java"]
+    },
+    {
+      "category": "后端",
+      "keywords": ["Node.js", "Express", "PostgreSQL", "Redis", "Docker"]
+    },
+    {
+      "category": "数据与 AI",
+      "keywords": ["PyTorch", "Hugging Face", "Pandas", "BERT 微调"]
+    }
+  ],
+  "awards": [
+    {
+      "title": "校级一等奖学金",
+      "awarder": "西安某大学",
+      "date": "2025.10"
+    },
+    {
+      "title": "全国大学生数学建模竞赛 省级二等奖",
+      "awarder": "中国工业与应用数学学会",
+      "date": "2024.11"
+    }
+  ],
+  "certificates": [],
+  "languages": [
+    {
+      "language": "英语",
+      "level": "CET-6 562"
+    }
+  ]
+}

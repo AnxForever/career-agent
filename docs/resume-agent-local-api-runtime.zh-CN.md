@@ -29,9 +29,11 @@
 采用一个小的 runtime interface，把配置解析、Provider 可用性、Store adapter、Run worker、HTTP server 和资源关闭封装在启动入口后面：
 
 - 本地命令默认使用仓库内 `.data/resume-agent/runs.sqlite`；显式 `RESUME_AGENT_RUN_STORE=memory` 可回退到易失模式。
-- SQLite 目录不存在时由 runtime 以 0700 创建；每次打开 Store 都把主文件、WAL、SHM 收紧为 0600，
-  权限处理失败则在监听前安全退出。Store 仍使用现有 versioned schema；调用方显式选择的既有父目录
-  不会被擅自 `chmod`。
+- runtime 在 POSIX 文件系统上请求 SQLite 目录 0700、主文件/WAL/SHM 0600；权限处理失败则在监听前安全退出。
+  这些模式位不能作为 Windows D 盘权限证明：当前未启用 metadata 的 DrvFs 把文件报告为 0777，Node `chmod`
+  不会限制 Windows 用户访问。Store 仍使用现有 versioned schema；调用方显式选择的既有父目录不会被擅自修改。
+- D 盘数据要由 Windows ACL 保护。2026-10-20 已对本机 `.data/resume-agent` 目录及其中三个 SQLite 产物收紧并核验 DACL，
+  仅当前 Windows 用户与 SYSTEM 有继承的 FullControl；runtime 本身不配置 Windows ACL。其他 D 盘主机/目录仍需核验其 ACL。
 - 启动时先执行一次有界 `recoverPendingTasks()`，监听后由常驻 poller 继续接管后来 ready/expired 的
   task；基础设施异常与明确瞬态 Provider failure 使用持久化 attempt backoff，有界 `Retry-After` 不能
   缩短本地等待，task 创建 15 分钟后不再开始新的 retry delivery；这些能力不冒充 DLQ 或多主机 worker。
@@ -45,7 +47,7 @@
   `.data/resume-agent/local-app.sqlite`；`pnpm local-app` 是用户需要记住的唯一命令。
 - 可选的 `.env.local-app` 是本地启动配置 seam：显式选择 `openai-compatible` 并提供
   `OPENAI_*` 时，同一个命令使用真实 Provider；文件不存在时仍回退离线模式。该文件必须被
-  Git 忽略且仅当前用户可读写。
+  Git 忽略且由当前平台权限机制保护；D 盘 DrvFs 上不能只依赖 POSIX 0600。
 - 不复用已有 `.env.local`，因为它还承载 API 端口和 Store 等其他运行配置，整体加载会让本地
   数据位置和启动行为发生隐式变化；专用文件只承载这个 launcher 的选择。也不根据任意继承的
   API key 自动开启付费调用：真实调用必须显式设置 `RESUME_AGENT_LLM_PROVIDER=openai-compatible`。
@@ -58,15 +60,16 @@
   轮询和重启后读取 Run，不读取 `.env.local-app`、不继承 Provider 凭证，也不直接查询 SQLite 表。
   这样验收 interface 与真实客户端一致，存储实现仍可替换。
 - 本地数据保护使用 Node 22.21.1 已提供的 SQLite Online Backup API，而不是直接复制 WAL 模式下的
-  主文件。备份先写入临时数据库，经过 RunStore schema 与 `quick_check` 验证后才以 0600 权限发布；
+  主文件。备份先写入临时数据库，经过 RunStore schema 与 `quick_check` 验证后按 POSIX 语义请求 0600 发布；
+  若目标在 D 盘，实际隔离仍由目标目录继承的 Windows ACL 决定，不能把 chmod 成功当作保护证据。
   恢复先验证备份并为现有目标创建安全副本，检测到 WAL/SHM 活动态时拒绝替换。命令不输出简历、
   Run 内容或底层 SQLite 异常正文。
 - 进程中断恢复使用本地 OpenAI-compatible mock 作为外部 Provider seam：第一次请求保持 in-flight，
   API 在持有任务租约时被 `SIGKILL`，随后同一 SQLite 上的新 API 依靠租约过期与常驻 poller 接管。
   smoke 可显式缩短 task lease/poll 配置，但不直接改任务表、不伪造时钟，也不调用外部模型。
 - 本地 SQLite 主文件、WAL、SHM 与备份临时产物都可能包含简历内容；不能只依赖父目录权限。runtime
-  应把自己管理的数据库产物收紧为 0600，备份流程必须清理临时 sidecar，权限处理失败时启动应
-  fail closed。
+  在 POSIX 上应把自己管理的数据库产物收紧为 0600，备份流程必须清理临时 sidecar，权限处理失败时启动应
+  fail closed；在 D 盘 DrvFs 上还必须核验 Windows DACL。
 - 本地自检必须只读打开既有 SQLite，执行完整性与 schema 兼容性检查后返回结构化状态；不能为了
   “验证”而迁移、创建数据库、切换 journal mode、认领任务或加载 Provider 凭证。缺失数据库表示
   首次启动尚未初始化，不应被误报为损坏。
@@ -139,7 +142,7 @@ listening -> stop HTTP -> close RunService -> close Store -> closed
 | RA-009B-G | 一条命令重复验证本地持久化主链路 | Implemented for development | `pnpm local-app:smoke` 以离线 Provider、临时 SQLite 和两个生产构建 API 进程完成 HTTP 创建、轮询、重启读取及产物一致性检查 | Deepen HTTP interface | One synthetic restart smoke | 验收步骤曾依赖聊天记录和人工操作 | 仍需 CI/多平台运行证据 |
 | RA-009B-H | 本地 Run 数据库备份与恢复 | Implemented for local development | online backup；0600 与 SHA-256；无效源/已有目标/运行中或残留 WAL 恢复拒绝；恢复前安全备份；8 tests；HTTP 丢失恢复 smoke；真实 CLI backup 与隔离目标 restore | Add a narrow data-maintenance interface | One synthetic recovery drill | 只有 SQLite 重启读取，没有数据丢失恢复路径 | CI/多平台、断电注入、异地备份、加密、retention 与真实数据恢复演练仍未覆盖 |
 | RA-009B-I | Provider 调用中进程崩溃后的自动接管 | Implemented for local development | `pnpm local-app:crash-smoke`：本地 mock 首次请求 in-flight 后 SIGKILL；新 API 依靠租约过期与 poller 接管；同一 Run 经 HTTP 完成并生成 YAML | Reuse durable task seam | One synthetic process-crash drill | 重启 smoke 只覆盖已完成 Run | Provider exactly-once、外部副作用幂等、断电/多平台与多 worker 演练仍未覆盖 |
-| RA-009B-J | 本地 SQLite 敏感产物保持私有 | Implemented for local development | runtime 重开将主库/WAL/SHM 从 0644 修复为 0600；备份目录成功后只剩发布文件；真实本地数据目录 0700、四个数据库产物复核为 0600 | Deepen local data seam | Two focused tests plus real local permission repair | 文档只承诺目录与已发布备份权限，未验证 runtime DB 和临时 sidecar | Windows/多平台权限语义、静态加密、既有父目录审计仍未覆盖 |
+| RA-009B-J | 本地 SQLite 敏感产物保持私有 | Implemented for local development | POSIX 下 runtime reopen 将主库/WAL/SHM 从 0644 修复为 0600，备份只发布验证后的主库；D 盘 DrvFs 的 POSIX mode 不提供访问隔离，2026-10-20 已对本机 `.data/resume-agent` 与 SQLite 产物核验 Windows DACL | Deepen local data seam | POSIX mode tests plus one D 盘 ACL repair/verification | 早期说明把 chmod mode 当成了跨文件系统保护证据 | runtime 不自动设置 Windows ACL；其他 D 盘目录/主机、备份 ACL、静态加密与既有父目录审计仍需覆盖 |
 | RA-009B-K | 启动前只读检查本地 Run 数据库 | Implemented for local development | `checkLocalRunDatabase()` 使用 immutable 只读连接；有效库检查前后目录与字节一致；缺失库不创建；未来 schema 与非空 WAL 稳定拒绝；真实 `pnpm local-app:doctor` 报告 schema 2 | Deepen local data seam | Four focused behaviors plus real CLI | 用户只能尝试启动应用或备份，无法区分未初始化、健康、不兼容 schema 和未停止状态 | Windows/多平台、正在变化文件的强锁与 Provider 配置检查仍未覆盖 |
 | RA-009B-K2 | 损坏 Run 数据库的 doctor CLI 安全失败 | Implemented for local development | `pnpm local-app:doctor-smoke` 在最小环境以真实 CLI 拒绝合成损坏库；stderr 仅含稳定错误；源文件和目录不变 | Validate existing CLI seam | One synthetic corrupt-file process smoke | 包内 interface 已收敛 SQLite 错误，但没有证明 CLI 退出码、输出和磁盘副作用 | CI/多平台与并发修改期间的竞态仍未覆盖 |
 | RA-009B-L | Provider in-flight 时的 SIGTERM 受控关闭与接管 | Implemented for single-host production baseline | `pnpm local-app:shutdown-smoke`：60 秒 Provider 超时下发送 SIGTERM；mock 观察连接关闭；首进程及时 code 0 退出；新进程接管同一 Run 并生成 YAML | Validate executable process seam | One synthetic process-shutdown drill plus package lifecycle tests | 原信号 handler 只设置 exitCode，活动 Provider socket 会阻止退出；后续显式退出只解决进程收敛，未证明主动 abort | 忽略 AbortSignal 的第三方 adapter 完成式 drain、Windows 信号语义、多平台 CI 与真实 Provider 证据仍未覆盖 |
@@ -166,7 +169,7 @@ listening -> stop HTTP -> close RunService -> close Store -> closed
 - RED（RA-009B-E）：原 `demo.sh` 强制使用 memory；创建 Run `d2bebd44-3c57-424f-81ae-c5f752de6a2e`，停止整套应用并重启后，`GET /v1/runs/{id}` 返回 404。
 - GREEN（RA-009B-E）：`pnpm local-app` 启动日志显示仓库根目录的绝对 SQLite 路径；创建 Run `07d1cb53-6256-423c-9b24-67e7e4ff56d0` 并等待 `completed`，停止整套应用、重新执行同一命令后，原 Run 返回 HTTP 200，姓名与 YAML/HTML 产物保持不变；`git check-ignore -v .data/resume-agent/local-app.sqlite` 也确认本地数据不会进入版本控制。
 - RED（RA-009B-F）：即使进程显式提供 `openai-compatible` 和 `OPENAI_*`，原 launcher 仍覆盖为 offline 并清除凭证，启动日志稳定报告 `provider offline`。
-- GREEN（RA-009B-F）：`.env.local-app` 权限为 0600 且命中 `.gitignore`；同一个 `pnpm local-app` 报告 `provider openai-compatible`。合成 Run `c7198d44-6f2b-4959-af76-dff715f97dc6` 经真实 `step-3.7-flash` 完成，保留合成姓名、识别目标职位 `TypeScript Backend Engineer` 并生成 YAML。停止后用不存在的配置文件路径重启，入口报告 offline，原 Run 仍返回 HTTP 200 和 `completed`。
+- GREEN（RA-009B-F）：`.env.local-app` 在原 POSIX 路径的模式为 0600 且命中 `.gitignore`；迁移到 D 盘后其有效保护由 Windows ACL 提供。同一个 `pnpm local-app` 报告 `provider openai-compatible`。合成 Run `c7198d44-6f2b-4959-af76-dff715f97dc6` 经真实 `step-3.7-flash` 完成，保留合成姓名、识别目标职位 `TypeScript Backend Engineer` 并生成 YAML。停止后用不存在的配置文件路径重启，入口报告 offline，原 Run 仍返回 HTTP 200 和 `completed`。
 - RED（RA-009B-G）：`pnpm local-app:smoke` 不存在；本地持久化主链路只能依赖包内测试或人工启动、
   `curl`、记录 Run ID、停止和重启。
 - GREEN（RA-009B-G）：同一命令先构建 core、Agent 与 API，再以不继承 Provider 凭证的最小环境
@@ -195,16 +198,18 @@ listening -> stop HTTP -> close RunService -> close Store -> closed
   `SIGKILL`。第二个 API 使用同一数据库启动，在旧租约过期后由常驻 poller 接管；mock 观察到
   JobSpec 共 2 次、Draft 1 次，原 Run 最终经 HTTP 返回 `completed`，YAML 包含合成姓名。脚本不读取
   `.env.local-app`、不继承真实 Provider 凭证、不改 task 表、不伪造时钟，退出 0 后清理临时数据。
-- RED（RA-009B-J）：2026-09-24 对真实本地数据只读执行 `stat`，默认
+- RED（RA-009B-J）：2026-09-24 对原 WSL POSIX 文件系统的真实本地数据只读执行 `stat`，默认
   `.data/resume-agent/local-app.sqlite`、`-wal` 与 `-shm` 均为 0644；备份目录还遗留两个以随机
   `.sqlite.tmp` 命名的 0644 WAL/SHM。目录本身为 0700，降低了当前可达性，但文件权限和临时清理
   没有兑现“敏感 SQLite 产物自身私有”的不变量。
-- GREEN（RA-009B-J）：公开 runtime interface 的测试先把主库/WAL/SHM 全部放宽为 0644，重开后
+- GREEN（RA-009B-J）：公开 runtime interface 的 POSIX 测试先把主库/WAL/SHM 全部放宽为 0644，重开后
   三者都为 0600，新建数据库目录为 0700；任何非 ENOENT 的权限失败沿既有 `store_open_failed`
   在监听前失败。Online Backup 先以 0600 原子创建随机候选主库，成功与失败都会清理候选主库、WAL
   和 SHM；备份成功后的目标目录测试只包含显式发布的文件。真实 `.data/resume-agent` 与 backups
   目录复核为 0700，`local-app.sqlite`、其 WAL/SHM 和 `runs.sqlite` 已修复为 0600；两个没有对应
   临时主库的历史 sidecar 已删除，正式备份未改动。
+  这些 mode 结果描述当时的 POSIX 路径，不代表迁移后的 D 盘 DrvFs ACL。迁移后发现 D 盘模式位无隔离效果；2026-10-20
+  `.data/resume-agent` ACL 已改为当前 Windows 用户和 SYSTEM 并验证 SQLite 产物继承该 DACL。
 - RED（RA-009B-K）：仓库没有 `checkLocalRunDatabase()` 或 `pnpm local-app:doctor`；现有备份路径
   虽会执行 `quick_check`，但会创建目标文件，不能充当只读启动前检查；直接使用 `SqliteRunStore.open()`
   还会迁移 schema、启用 WAL 并改变文件状态。
@@ -282,3 +287,44 @@ listening -> stop HTTP -> close RunService -> close Store -> closed
   仍只有两个既有 non-null warning，且本机缺少 `addlicense` 时许可证检查按仓库脚本设计跳过。该结论
   只覆盖内置 adapter 的同主机 durable Run，不覆盖同步 HTTP disconnect、忽略 signal 的第三方 adapter、
   远端停止执行/计费、Provider exactly-once/idempotency 或精确 transport/cost accounting。
+
+## 9. RA-020 本地集成增量（2026-10-20）
+
+本节补充本地 API 启动、CORS 和 Provider 状态的当前集成证据；Career Agent 用户流程、浏览器与模型样本见
+[RA-020 本地可用性 brief](./career-agent-local-usability.zh-CN.md)。
+
+### 有界启动等待
+
+- `scripts/demo.sh` 与本地 API 子进程助手共用 `RESUME_AGENT_LOCAL_API_STARTUP_TIMEOUT_MS`：默认
+  `120000` ms，允许 `1`–`300000` ms。空值采用默认；非整数、0 或超过上限会在启动等待前拒绝。
+- 等待 `/healthz` 与 API ready 输出均有固定截止时间；子进程提前退出立即失败，超时路径只终止本次启动的 API 子进程。
+- 在 D 盘冷启动中，原 15 秒 smoke 门禁失败；保留原 HTTP 断言并把等待扩到 120 秒后，API 分别约
+  `21916` ms 与 `20676` ms ready。此证据说明 15 秒预算偏短，不把最大 300 秒当作建议等待时间。
+
+Windows PowerShell 从 WSL 启动本地应用：
+
+```powershell
+wsl -d Ubuntu -- bash -lc 'cd /mnt/d/yamlresume && pnpm local-app'
+```
+
+D 盘仓库的 Linux `node_modules` 由 WSL 使用；不要在 Windows pnpm 下重装这套依赖。2026-10-20 对默认数据库做只读统计：
+已有 `completed=1`、`tasks=0`，当时没有待处理 task 会在启动时自动恢复，因此没有队列恢复触发的 Provider 工作；
+这只是单次本机快照。
+
+### CORS 与运行时 Provider 状态
+
+- 无认证本地模式未配置 `CORS_ORIGIN` 时，只允许规范化的 HTTP(S) `localhost` 或 `127.0.0.1` Origin；
+  配置后只允许一个精确 Origin（scheme、host、port），通配符和其他 Origin 被拒绝。允许响应返回明确的
+  `Access-Control-Allow-Origin`、credentials 与 `Vary: Origin`；不带 Origin 的本机 CLI 请求仍可使用。
+- 认证模式沿用 `auth.allowedOrigin` 的精确 Origin 规则。登录态跨域不能依赖 `*`，也不能根据请求 Origin 任意回显。
+- executable API runtime 将 `providerMode` 传入 `/v1/capabilities`，值为 `offline`、`model` 或
+  `unconfigured`。`offline` 表示离线启发式流程，可能完成工作流但不证明简历被模型定制；`model` 表示已选择并构造
+  OpenAI-compatible adapter，不代表上游请求成功或输出质量合格；`unconfigured` 下 health/capabilities 仍可读取，
+  生成请求以稳定的未配置错误失败。runtime 装配、capabilities 与 Origin 边界由 API 测试覆盖，实际浏览器结果由
+  RA-020 brief 记录。
+
+### 真实验收边界
+
+- RA-020 当前记录了两个使用合成候选人和 `deepseek-flash` 的真实模型 Run：一个 HTTP 中文 JD 样本，一个浏览器英文 JD/
+  上传 YAML 样本；两者均完成并生成产物，JD 与 draft 各发生一次 repair。未发送用户个人简历，也未保存原始 completion。
+- 这两个样本可证明当前本地入口有真实 Provider 端到端证据；小样本、repair 行为和词法覆盖分数不能证明普遍质量、零幻觉、首轮稳定性或生产效果。离线三格式 Run 只验证本地主流程；部署可靠性、限流/费用和更多样本质量仍需独立验收。

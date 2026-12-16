@@ -37,11 +37,22 @@ import {
 import { LatexRenderer } from './base'
 import { type ModerncvStyle, normalizeUnit } from './preamble'
 
+const FLOWABLE_PROJECT_SUMMARY_CHARACTERS = 800
+const FLOWABLE_PROJECT_SUMMARY_ITEMS = 24
+
 /**
  * Base class for moderncv renderers.
  */
 class ModerncvBase extends LatexRenderer {
   style: ModerncvStyle
+
+  private shouldRenderFlowingProject(summary: string): boolean {
+    const itemCount = summary.match(/\\item\b/g)?.length ?? 0
+    return (
+      summary.length > FLOWABLE_PROJECT_SUMMARY_CHARACTERS ||
+      itemCount > FLOWABLE_PROJECT_SUMMARY_ITEMS
+    )
+  }
 
   /**
    * Constructor for the ModerncvBase class.
@@ -125,7 +136,11 @@ class ModerncvBase extends LatexRenderer {
       `%% moderncv
 % style and color
 \\moderncvstyle{${this.style}}
-\\moderncvcolor{black}`,
+\\moderncvcolor{black}${
+        this.themeColorHex
+          ? `\n\\definecolor{color1}{HTML}{${this.themeColorHex}}`
+          : ''
+      }`,
       this.showIcons
         ? ''
         : `% disable icons
@@ -147,6 +162,43 @@ class ModerncvBase extends LatexRenderer {
 
     const page = (layout as LatexLayout)?.page
     return showIf(!page?.showPageNumbers, '\\nopagenumbers{}')
+  }
+
+  /**
+   * Give Chinese month ranges enough width to stay on at most two lines in
+   * the Classic and Casual styles' date column.
+   */
+  private renderCjkClassicHintsColumnConfig(): string {
+    if (
+      (this.style !== 'classic' && this.style !== 'casual') ||
+      !this.isCJKResume()
+    ) {
+      return ''
+    }
+
+    return `% Widen the date column for Chinese year-month ranges
+\\setlength{\\hintscolumnwidth}{${this.professionalPresentation ? '0.20' : '0.28'}\\textwidth}
+\\recomputelengths`
+  }
+
+  private renderProfessionalConfig(): string {
+    if (!this.professionalPresentation) return ''
+    const heading =
+      this.style === 'banking'
+        ? `\\noindent{\\large\\bfseries\\textcolor{color1}{#2}}\\par\\nobreak
+\\vspace{3pt}{\\color{color1!40}\\hrule height 0.4pt}%`
+        : `\\noindent\\begin{minipage}[b]{\\hintscolumnwidth}\\color{color1!45}\\rule{\\linewidth}{0.4pt}\\end{minipage}%
+\\hspace{\\separatorcolumnwidth}{\\normalsize\\bfseries\\textcolor{color1}{#2}}%`
+    return `% Explicit professional presentation; stock ModernCV remains unchanged otherwise
+\\usepackage{enumitem}
+\\makeatletter
+\\RenewDocumentCommand{\\section}{sm}{%
+\\par\\addvspace{11pt}\\phantomsection{}%
+\\addcontentsline{toc}{section}{#2}%
+${heading}
+\\par\\nobreak\\addvspace{5pt}\\@afterheading}
+\\makeatother
+${this.renderProfessionalListConfig()}`
   }
 
   /**
@@ -211,6 +263,7 @@ class ModerncvBase extends LatexRenderer {
 
       // layout
       this.renderGeometry(),
+      this.renderCjkClassicHintsColumnConfig(),
       this.renderPageNumbersConfig(),
 
       // language specific
@@ -236,6 +289,8 @@ class ModerncvBase extends LatexRenderer {
 
       // Patch httplink/httpslink to support full URLs with protocols
       this.renderHomepageRedefinition(),
+      this.renderKeepEntryConfig(),
+      this.renderProfessionalConfig(),
     ])
   }
 
@@ -365,7 +420,7 @@ ${education
       computed: { startDate, dateRange, degreeAreaAndScore, summary, courses },
       institution,
       url,
-    }) => `\\cventry{${showIfNotEmpty(startDate, dateRange)}}
+    }) => `\\cventry{${showIfNotEmpty(startDate, this.presentationDate(dateRange))}}
         {${degreeAreaAndScore}}
         {${institution}}
         {${showIfNotEmpty(url, `\\url{${url}}`)}}
@@ -384,7 +439,7 @@ ${education
           )}`
         )}}`
   )
-  .join('\n\n')}`
+  .join(this.entrySeparator)}`
   }
 
   /**
@@ -417,7 +472,7 @@ ${work
       position,
       url,
     }) => {
-      return `\\cventry{${showIfNotEmpty(startDate, dateRange)}}
+      return `\\cventry{${showIfNotEmpty(startDate, this.presentationDate(dateRange))}}
         {${position}}
         {${name}}
         {${showIfNotEmpty(url, `\\url{${url}}`)}}
@@ -429,7 +484,7 @@ ${work
               summary,
               showIf(
                 !isEmptyValue(keywords),
-                `\\textbf{${terms.keywords}}${colon}${keywords}`
+                this.renderKeywordLine(terms.keywords, colon, keywords)
               ),
             ],
             '\n'
@@ -437,7 +492,7 @@ ${work
         )}}`
     }
   )
-  .join('\n\n')}`
+  .join(this.entrySeparator)}`
   }
 
   /**
@@ -501,16 +556,27 @@ ${languages
       return ''
     }
 
+    const inlineSkills = this.renderNameOnlySkills()
+    if (inlineSkills !== undefined) {
+      return `\\section{${sectionNames.skills}}
+
+\\cvline{}{${inlineSkills}}`
+    }
+
     return `\\section{${sectionNames.skills}}
 
 ${skills
-  .map(
-    ({ name, computed: { level, keywords } }) =>
-      `\\cvline{${name}}{${showSkillLevels ? level : ''}${showIfNotEmpty(
-        keywords,
-        ` \\hfill \\textbf{${terms.keywords}}${colon}${keywords}`
-      )}}`
-  )
+  .map(({ name, computed: { level, keywords } }) => {
+    if (isEmptyValue(keywords) && (!showSkillLevels || isEmptyValue(level))) {
+      return `\\cvline{}{${name}}`
+    }
+    return !showSkillLevels
+      ? `\\cvline{${name}}{${keywords}}`
+      : `\\cvline{${name}}{${level}${showIfNotEmpty(
+          keywords,
+          ` \\hfill \\textbf{${terms.keywords}}${colon}${keywords}`
+        )}}`
+  })
   .join('\n')}`
   }
 
@@ -535,14 +601,18 @@ ${skills
 
 ${awards
   .map(
-    ({ computed: { date, summary }, awarder, title }) => `\\cventry{${date}}
+    ({
+      computed: { date, summary },
+      awarder,
+      title,
+    }) => `\\cventry{${this.presentationDate(date)}}
         {${awarder}}
         {${title}}
         {}
         {}
         {${summary}}`
   )
-  .join('\n\n')}`
+  .join(this.entrySeparator)}`
   }
 
   /**
@@ -566,14 +636,19 @@ ${awards
 
 ${certificates
   .map(
-    ({ computed: { date }, issuer, name, url }) => `\\cventry{${date}}
+    ({
+      computed: { date },
+      issuer,
+      name,
+      url,
+    }) => `\\cventry{${this.presentationDate(date)}}
         {${issuer}}
         {${name}}
         {${showIfNotEmpty(url, `\\url{${url}}`)}}
         {}
         {}`
   )
-  .join('\n\n')}`
+  .join(this.entrySeparator)}`
   }
 
   /**
@@ -609,7 +684,7 @@ ${publications
         {}
         {${summary}}`
   )
-  .join('\n\n')}`
+  .join(this.entrySeparator)}`
   }
 
   /**
@@ -648,7 +723,7 @@ ${references
         {}
         {${summary}}`
   )
-  .join('\n\n')}`
+  .join(this.entrySeparator)}`
 
       case 'casual':
       case 'classic':
@@ -675,7 +750,7 @@ ${references
         {}
         {${showIfNotEmpty(summary, summary)}}`
   )
-  .join('\n\n')}`
+  .join(this.entrySeparator)}`
     }
   }
 
@@ -706,10 +781,20 @@ ${projects
       description,
       url,
       computed: { dateRange, startDate, summary, keywords },
-    }) => `\\cventry{${showIfNotEmpty(startDate, dateRange)}}
-        {${description}}
-        {${name}}
-        {${showIfNotEmpty(url, `\\url{${url}}`)}}
+    }) => {
+      const displayUrl = this.compactProjectUrl(url)
+      const projectUrl = this.professionalPresentation
+        ? this.professionalProjectLink(url)
+        : displayUrl === url
+          ? `\\url{${url}}`
+          : `\\href{${url}}{${displayUrl}}`
+      const nameFirst =
+        this.professionalPresentation && this.style !== 'banking'
+      const date = showIfNotEmpty(startDate, this.presentationDate(dateRange))
+      const compactEntry = `\\cventry{${this.presentationDate(date)}}
+        {${nameFirst ? name : description}}
+        {${nameFirst ? description : name}}
+        {${showIfNotEmpty(url, projectUrl)}}
         {}
         {${showIf(
           !isEmptyValue(summary) || !isEmptyValue(keywords),
@@ -718,14 +803,40 @@ ${projects
               summary,
               showIf(
                 !isEmptyValue(keywords),
-                `\\textbf{${terms.keywords}}${colon}${keywords}`
+                this.renderKeywordLine(terms.keywords, colon, keywords)
               ),
             ],
             '\n'
           )}`
         )}}`
+      const flowingEntry = joinNonEmptyString(
+        [
+          `\\noindent\\textbf{${name}}\\hfill{\\small\\itshape ${this.presentationDate(date)}}\\par`,
+          showIfNotEmpty(description, `\\noindent ${description}\\par`),
+          showIfNotEmpty(url, `\\noindent{\\small ${projectUrl}}\\par`),
+          showIf(
+            !isEmptyValue(summary) || !isEmptyValue(keywords),
+            joinNonEmptyString(
+              [
+                summary,
+                showIfNotEmpty(
+                  keywords,
+                  this.renderKeywordLine(terms.keywords, colon, keywords)
+                ),
+              ],
+              '\n'
+            )
+          ),
+        ],
+        '\n'
+      )
+      const entry = this.shouldRenderFlowingProject(summary)
+        ? flowingEntry
+        : compactEntry
+      return `\\yamlresumeKeepEntry{${entry}}`
+    }
   )
-  .join('\n\n')}`
+  .join(this.entrySeparator)}`
   }
 
   /**
@@ -772,7 +883,7 @@ ${volunteer
       organization,
       url,
       computed: { startDate, dateRange, summary },
-    }) => `\\cventry{${showIfNotEmpty(startDate, dateRange)}}
+    }) => `\\cventry{${showIfNotEmpty(startDate, this.presentationDate(dateRange))}}
         {${position}}
         {${organization}}
         {${showIfNotEmpty(url, `\\url{${url}}`)}}
@@ -780,7 +891,7 @@ ${volunteer
         {${showIfNotEmpty(summary, summary)}}
     `
   )
-  .join('\n\n')}`
+  .join(this.entrySeparator)}`
   }
 
   /**
@@ -807,7 +918,7 @@ ${volunteer
 
 \\begin{document}
 
-\\maketitle
+${this.professionalPresentation ? this.renderProfessionalHeader(this.renderProfiles()) : '\\maketitle'}
 
 ${this.renderOrderedSections()}
 \\end{document}`

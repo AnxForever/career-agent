@@ -1,0 +1,298 @@
+{
+  "schemaVersion": 1,
+  "reviewed": "2026-11-14",
+  "task": "RA-038",
+  "repository": "https://github.com/shadcnstore/shadcn-dashboard-landing-template",
+  "commit": "866423741fa4b62d5e9427603cb2174aedf00f80",
+  "license": "MIT",
+  "copyright": "2025 ShadcnStore",
+  "licenseFile": "SHADCNSTORE-LICENSE.txt",
+  "theme": {
+    "upstream": "nextjs-version/src/app/globals.css",
+    "local": "../../../app/globals.css",
+    "adaptations": "Original neutral light/dark palette and radius; local font fallbacks, system appearance and aliases for existing semantic states. No independent accent palette."
+  },
+  "screens": [
+    {
+      "id": "shell",
+      "sources": [
+        {
+          "path": "nextjs-version/src/components/layouts/base-layout.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/components/layouts/base-layout.tsx"
+        },
+        {
+          "path": "nextjs-version/src/components/app-sidebar.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/components/app-sidebar.tsx"
+        },
+        {
+          "path": "nextjs-version/src/components/site-header.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/components/site-header.tsx"
+        },
+        {
+          "path": "nextjs-version/src/components/nav-main.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/components/nav-main.tsx"
+        },
+        {
+          "path": "nextjs-version/src/components/nav-user.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/components/nav-user.tsx"
+        },
+        {
+          "path": "nextjs-version/src/components/ui/sidebar.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/components/ui/sidebar.tsx"
+        }
+      ],
+      "local": [
+        "shell/app-shell.tsx",
+        "launcher/sidebar.tsx",
+        "brand/logo.tsx",
+        "ui/sidebar.tsx"
+      ],
+      "adaptation": "Complete shell/menu/header composition; actual source Sidebar/Sheet/Tooltip/DropdownMenu/Skeleton and mobile hook. Product routes/account actions replace demo items; no demo search, marketing, fake account or cookie writes."
+    },
+    {
+      "id": "resume-conversation",
+      "sources": [
+        {
+          "path": "nextjs-version/src/app/(dashboard)/chat/components/chat.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/app/(dashboard)/chat/components/chat.tsx"
+        },
+        {
+          "path": "nextjs-version/src/app/(dashboard)/chat/components/chat-header.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/app/(dashboard)/chat/components/chat-header.tsx"
+        },
+        {
+          "path": "nextjs-version/src/app/(dashboard)/chat/components/message-list.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/app/(dashboard)/chat/components/message-list.tsx"
+        },
+        {
+          "path": "nextjs-version/src/app/(dashboard)/chat/components/message-input.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/app/(dashboard)/chat/components/message-input.tsx"
+        }
+      ],
+      "local": ["student-resume/conversation.tsx"],
+      "adaptation": "Source panel/header/message/input hierarchy, bound to existing controlled text/files/request state. False call, video, reactions and timestamps omitted. Existing actual SortUI/AffectUI source retained for review and execution results."
+    },
+    {
+      "id": "resume-editor-and-templates",
+      "sources": [
+        {
+          "path": "nextjs-version/src/app/(dashboard)/mail/components/mail.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/app/(dashboard)/mail/components/mail.tsx"
+        },
+        {
+          "path": "nextjs-version/src/app/(dashboard)/mail/components/mail-display.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/app/(dashboard)/mail/components/mail-display.tsx"
+        },
+        {
+          "path": "nextjs-version/src/app/(dashboard)/settings/user/page.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/app/(dashboard)/settings/user/page.tsx"
+        },
+        {
+          "path": "nextjs-version/src/app/(dashboard)/settings/appearance/page.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/app/(dashboard)/settings/appearance/page.tsx"
+        }
+      ],
+      "local": ["student-resume/workspace.tsx"],
+      "adaptation": "Mail toolbar and split content structure; settings fields; appearance choice tiles with real resume previews. Resume-specific data, revision safety and actual PDF iframe remain."
+    },
+    {
+      "id": "jobs-and-interview",
+      "sources": [
+        {
+          "path": "nextjs-version/src/app/(dashboard)/mail/components/mail.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/app/(dashboard)/mail/components/mail.tsx"
+        },
+        {
+          "path": "nextjs-version/src/app/(dashboard)/mail/components/mail-list.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/app/(dashboard)/mail/components/mail-list.tsx"
+        },
+        {
+          "path": "nextjs-version/src/app/(dashboard)/mail/components/mail-display.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/app/(dashboard)/mail/components/mail-display.tsx"
+        },
+        {
+          "path": "nextjs-version/src/app/(dashboard)/chat/components/message-list.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/app/(dashboard)/chat/components/message-list.tsx"
+        },
+        {
+          "path": "nextjs-version/src/app/(dashboard)/chat/components/message-input.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/app/(dashboard)/chat/components/message-input.tsx"
+        },
+        {
+          "path": "nextjs-version/src/app/(dashboard)/faqs/components/faq-list.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/app/(dashboard)/faqs/components/faq-list.tsx"
+        }
+      ],
+      "local": [
+        "jobs/job-workspace.tsx",
+        "jobs/job-assistant.tsx",
+        "jobs/shadcnstore-layout.tsx",
+        "jobs/shadcnstore-accordion.tsx"
+      ],
+      "adaptation": "Actual list/detail panels, list rows, toolbar and chat/accordion composition; sizes adapted to existing header and bounded mobile viewport. Existing job, source, assistant and interview controllers retained."
+    },
+    {
+      "id": "new-task-and-history",
+      "sources": [
+        {
+          "path": "nextjs-version/src/app/(dashboard)/settings/account/page.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/app/(dashboard)/settings/account/page.tsx"
+        },
+        {
+          "path": "nextjs-version/src/app/(dashboard)/chat/components/message-input.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/app/(dashboard)/chat/components/message-input.tsx"
+        },
+        {
+          "path": "nextjs-version/src/app/(dashboard)/chat/components/message-list.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/app/(dashboard)/chat/components/message-list.tsx"
+        },
+        {
+          "path": "nextjs-version/src/app/(dashboard)/tasks/page.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/app/(dashboard)/tasks/page.tsx"
+        },
+        {
+          "path": "nextjs-version/src/components/ui/table.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/components/ui/table.tsx"
+        }
+      ],
+      "local": [
+        "launcher/launcher.tsx",
+        "launcher/preset-select.tsx",
+        "launcher/run-history-view.tsx",
+        "launcher/source-table.tsx",
+        "launcher/hero-composer.tsx"
+      ],
+      "adaptation": "Full form/card/chat/table composition; actual existing task metadata and validation. No fabricated dashboard metrics. Legacy unmounted HeroComposer also uses source composition."
+    },
+    {
+      "id": "guide",
+      "sources": [
+        {
+          "path": "nextjs-version/src/app/(dashboard)/faqs/page.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/app/(dashboard)/faqs/page.tsx"
+        },
+        {
+          "path": "nextjs-version/src/app/(dashboard)/faqs/components/faq-list.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/app/(dashboard)/faqs/components/faq-list.tsx"
+        },
+        {
+          "path": "nextjs-version/src/app/(dashboard)/faqs/components/features-grid.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/app/(dashboard)/faqs/components/features-grid.tsx"
+        },
+        {
+          "path": "nextjs-version/src/components/ui/accordion.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/components/ui/accordion.tsx"
+        }
+      ],
+      "local": ["plaza/capability-plaza.tsx", "plaza/source-accordion.tsx"],
+      "adaptation": "Full category/search/FAQ/features structure; source Accordion; all copy and destinations describe supported Career Agent features."
+    },
+    {
+      "id": "profile-and-settings",
+      "sources": [
+        {
+          "path": "nextjs-version/src/app/(dashboard)/settings/user/page.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/app/(dashboard)/settings/user/page.tsx"
+        },
+        {
+          "path": "nextjs-version/src/app/(dashboard)/settings/account/page.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/app/(dashboard)/settings/account/page.tsx"
+        },
+        {
+          "path": "nextjs-version/src/app/(dashboard)/settings/connections/page.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/app/(dashboard)/settings/connections/page.tsx"
+        },
+        {
+          "path": "nextjs-version/src/app/(dashboard)/users/components/stat-cards.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/app/(dashboard)/users/components/stat-cards.tsx"
+        }
+      ],
+      "local": [
+        "profile/profile-view.tsx",
+        "profile/profile-resume.tsx",
+        "profile/profile-preferences.tsx",
+        "profile/profile-materials.tsx",
+        "profile/profile-account.tsx",
+        "profile/settings-section.tsx",
+        "settings/settings-dialog.tsx"
+      ],
+      "adaptation": "Settings page/section/field/list and real-count stat-card composition. Existing account capability gates and local/server privacy distinction remain; no unsupported personal fields or connections added."
+    },
+    {
+      "id": "authentication",
+      "sources": [
+        {
+          "path": "nextjs-version/src/app/(auth)/sign-in/page.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/app/(auth)/sign-in/page.tsx"
+        },
+        {
+          "path": "nextjs-version/src/app/(auth)/sign-in/components/login-form-1.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/app/(auth)/sign-in/components/login-form-1.tsx"
+        },
+        {
+          "path": "nextjs-version/src/app/(auth)/sign-up/page.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/app/(auth)/sign-up/page.tsx"
+        }
+      ],
+      "local": ["auth/auth-view.tsx"],
+      "adaptation": "Complete centered logo/card/field-group auth layout. Existing invite, registration, remember, OAuth, recovery/reset and validation state retained; no fake authentication copied."
+    },
+    {
+      "id": "run-workbench",
+      "sources": [
+        {
+          "path": "nextjs-version/src/app/(dashboard)/mail/components/mail.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/app/(dashboard)/mail/components/mail.tsx"
+        },
+        {
+          "path": "nextjs-version/src/app/(dashboard)/mail/components/mail-display.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/app/(dashboard)/mail/components/mail-display.tsx"
+        },
+        {
+          "path": "nextjs-version/src/app/(dashboard)/mail/components/nav.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/app/(dashboard)/mail/components/nav.tsx"
+        },
+        {
+          "path": "nextjs-version/src/app/(dashboard)/settings/user/page.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/app/(dashboard)/settings/user/page.tsx"
+        },
+        {
+          "path": "nextjs-version/src/app/(dashboard)/tasks/components/data-table.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/app/(dashboard)/tasks/components/data-table.tsx"
+        },
+        {
+          "path": "nextjs-version/src/components/ui/table.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/components/ui/table.tsx"
+        },
+        {
+          "path": "nextjs-version/src/components/ui/checkbox.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/components/ui/checkbox.tsx"
+        },
+        {
+          "path": "nextjs-version/src/components/ui/skeleton.tsx",
+          "url": "https://github.com/shadcnstore/shadcn-dashboard-landing-template/blob/866423741fa4b62d5e9427603cb2174aedf00f80/nextjs-version/src/components/ui/skeleton.tsx"
+        }
+      ],
+      "local": [
+        "workbench/workbench.tsx",
+        "workbench/stage-timeline.tsx",
+        "workbench/stage-panels.tsx",
+        "workbench/artifact-pane.tsx",
+        "workbench/resume-review.tsx",
+        "workbench/visual-resume-editor.tsx",
+        "workbench/interaction-card.tsx",
+        "workbench/section-order.tsx",
+        "workbench/source-table.tsx",
+        "workbench/source-checkbox.tsx"
+      ],
+      "adaptation": "Source editor panels/toolbars/forms/table/navigation and existing actual SortUI field comparison. Domain-specific questions, evidence and stage contents bind original controllers."
+    }
+  ],
+  "boundaries": [
+    "Page compositions are adapted to Career Agent, not pixel-identical copies or replacement backend implementations.",
+    "Confirm/unsaved guards provided by the browser remain native browser UI.",
+    "Source fake stores, sample metrics, credentials, payment/upgrade advertisements and unsupported controls are not imported.",
+    "Existing source controls from shadcn Nova, SortUI and AffectUI remain separately attributed in registry-sources.json and provenance.json.",
+    "See DESIGN.md for observed browser, automated test and real-model verification boundaries."
+  ]
+}

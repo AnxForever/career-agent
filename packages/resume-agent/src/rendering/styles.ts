@@ -33,6 +33,10 @@ export interface StylePreset {
   template: NonNullable<LatexLayout['template']>
   htmlTemplate: NonNullable<HtmlLayout['template']>
   fontSize: '10pt' | '11pt' | '12pt'
+  fontFamily?: string
+  cjkFontFamily?: 'sans' | 'serif'
+  accentColor?: string
+  headerAlignment?: 'left' | 'center'
   margins: {
     top: string
     right: string
@@ -49,9 +53,11 @@ export const STYLE_PRESETS: Record<StylePresetID, StylePreset> = {
     description: 'Single-column, dense, conservative, and keyword-friendly.',
     template: 'jake',
     htmlTemplate: 'calm',
-    fontSize: '10pt',
-    margins: { top: '1.2cm', right: '1.2cm', bottom: '1.2cm', left: '1.2cm' },
-    lineSpacing: 'tight',
+    fontSize: '11pt',
+    margins: { top: '1.5cm', right: '1.5cm', bottom: '1.5cm', left: '1.5cm' },
+    lineSpacing: 'snug',
+    fontFamily: 'TeX Gyre Heros, Arial',
+    cjkFontFamily: 'sans',
   },
   'modern-professional': {
     id: 'modern-professional',
@@ -60,19 +66,24 @@ export const STYLE_PRESETS: Record<StylePresetID, StylePreset> = {
       'Balanced hierarchy and comfortable reading for general roles.',
     template: 'moderncv-banking',
     htmlTemplate: 'calm',
-    fontSize: '10pt',
-    margins: { top: '1.5cm', right: '1.5cm', bottom: '1.5cm', left: '1.5cm' },
+    fontSize: '11pt',
+    margins: { top: '1.6cm', right: '1.6cm', bottom: '1.6cm', left: '1.6cm' },
     lineSpacing: 'normal',
+    fontFamily: 'TeX Gyre Heros, Arial',
+    cjkFontFamily: 'sans',
+    accentColor: '#244F73',
   },
   'modern-classic': {
     id: 'modern-classic',
     label: 'Modern Classic',
-    description: 'Traditional academic and research-oriented presentation.',
+    description: 'Quiet timeline layout for research and education.',
     template: 'moderncv-classic',
     htmlTemplate: 'calm',
     fontSize: '11pt',
     margins: { top: '1.6cm', right: '1.6cm', bottom: '1.6cm', left: '1.6cm' },
-    lineSpacing: 'relaxed',
+    lineSpacing: 'normal',
+    fontFamily: 'TeX Gyre Heros, Arial',
+    cjkFontFamily: 'sans',
   },
   'modern-casual': {
     id: 'modern-casual',
@@ -94,6 +105,64 @@ export const STYLE_PRESETS: Record<StylePresetID, StylePreset> = {
     fontSize: '10pt',
     margins: { top: '1.0cm', right: '1.0cm', bottom: '1.0cm', left: '1.0cm' },
     lineSpacing: 'tight',
+  },
+  'executive-serif': {
+    id: 'executive-serif',
+    label: 'Executive Serif',
+    description:
+      'Warm serif typography with generous whitespace and a formal hierarchy.',
+    template: 'moderncv-banking',
+    htmlTemplate: 'calm',
+    fontSize: '11pt',
+    fontFamily: 'TeX Gyre Pagella, Georgia, Times New Roman',
+    cjkFontFamily: 'serif',
+    accentColor: '#6B4734',
+    margins: { top: '1.6cm', right: '1.6cm', bottom: '1.6cm', left: '1.6cm' },
+    lineSpacing: 'normal',
+  },
+  'creative-sidebar': {
+    id: 'creative-sidebar',
+    label: 'Creative Sidebar',
+    description:
+      'A real two-column layout with education and skills in the left sidebar, summary and projects or experience in the main column, and teal headings.',
+    template: 'deedy',
+    htmlTemplate: 'calm',
+    fontSize: '11pt',
+    fontFamily: 'TeX Gyre Heros, Arial',
+    cjkFontFamily: 'sans',
+    accentColor: '#137C76',
+    margins: { top: '1.6cm', right: '1.6cm', bottom: '1.6cm', left: '1.6cm' },
+    lineSpacing: 'normal',
+    headerAlignment: 'left',
+  },
+  'technical-compact': {
+    id: 'technical-compact',
+    label: 'Technical Compact',
+    description:
+      'Dense single-column technical presentation without shrinking below 10pt.',
+    template: 'jake',
+    htmlTemplate: 'calm',
+    fontSize: '10pt',
+    fontFamily: 'TeX Gyre Heros, Arial',
+    cjkFontFamily: 'sans',
+    headerAlignment: 'left',
+    margins: { top: '1.3cm', right: '1.3cm', bottom: '1.3cm', left: '1.3cm' },
+    lineSpacing: 'normal',
+  },
+  'editorial-modern': {
+    id: 'editorial-modern',
+    label: 'Editorial Modern',
+    description:
+      'An asymmetric Moderncv header with warm burgundy accents and clear hierarchy.',
+    template: 'moderncv-casual',
+    htmlTemplate: 'calm',
+    fontSize: '11pt',
+    fontFamily: 'TeX Gyre Heros, Arial',
+    cjkFontFamily: 'sans',
+    accentColor: '#883E55',
+    headerAlignment: 'left',
+    margins: { top: '1.6cm', right: '1.6cm', bottom: '1.6cm', left: '1.6cm' },
+    lineSpacing: 'normal',
   },
 }
 
@@ -130,11 +199,20 @@ export function applyStylePreset(resume: Resume, style: StylePresetID): Resume {
     typography: {
       ...(sourceLatex?.typography ?? {}),
       fontSize: preset.fontSize,
+      fontFamily: preset.fontFamily ?? sourceLatex?.typography?.fontFamily,
+      cjkFontFamily: preset.cjkFontFamily,
       lineSpacing: preset.lineSpacing,
+      links: { ...sourceLatex?.typography?.links, underline: false },
     },
+    ...(preset.accentColor
+      ? { theme: { color: preset.accentColor } }
+      : { theme: undefined }),
     advanced: {
       ...(sourceLatex?.advanced ?? {}),
+      presentation: 'professional',
+      showIcons: false,
       showSkillLevels: false,
+      headerAlignment: preset.headerAlignment ?? 'center',
     },
   }
   const html: HtmlLayout = {
@@ -144,11 +222,11 @@ export function applyStylePreset(resume: Resume, style: StylePresetID): Resume {
     typography: {
       ...(sourceHtml?.typography ?? {}),
       fontSize: '14px',
+      fontFamily: preset.fontFamily,
       lineSpacing: preset.lineSpacing,
     },
     advanced: {
       ...(sourceHtml?.advanced ?? {}),
-      showSkillLevels: false,
       showIcons: sourceHtml?.advanced?.showIcons ?? true,
     },
   }

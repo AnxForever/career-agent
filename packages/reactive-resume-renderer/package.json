@@ -1,0 +1,30 @@
+{
+  "name": "@yamlresume/reactive-resume-renderer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Backend-only, pinned Reactive Resume templates with offline CJK fonts",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./worker": "./dist/worker.js"
+  },
+  "files": ["dist", "vendor", "resources", "provenance", "LICENSE", "README.md"],
+  "engines": { "node": ">=24.0.0" },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "vitest --run"
+  },
+  "dependencies": {
+    "@formepdf/core": "0.31.0",
+    "harfbuzzjs": "1.6.4",
+    "react": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.4.0",
+    "esbuild": "0.28.2",
+    "typescript": "^5.9.2"
+  }
+}

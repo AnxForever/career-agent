@@ -27,8 +27,9 @@
  *
  * Every access is wrapped: localStorage can throw (private windows, blocked
  * site data) or be absent (SSR), and the app must render correctly with
- * defaults in that case. Only lightweight preferences live here — never resume
- * or JD content.
+ * defaults in that case. This settings key contains only lightweight values.
+ * The separate local-profile key is used only after explicit Save in
+ * unauthenticated single-user mode; JD text and attachments are never stored.
  */
 
 import { configuredBaseUrl } from '@/lib/api/client'
@@ -40,6 +41,10 @@ export interface AppSettings {
 export const SETTINGS_STORAGE_KEY = 'career-agent:settings:v1'
 export const DRAFT_STORAGE_PREFIX = 'career-agent:draft:'
 export const RUNS_STORAGE_KEY = 'career-agent:runs:v1'
+export const RUNS_STORAGE_PREFIX = `${RUNS_STORAGE_KEY}:scope:`
+export const LOCAL_PROFILE_STORAGE_PREFIX =
+  'career-agent:local-profile:single-user:v1:'
+export const LOCAL_DATA_CLEARED_EVENT = 'career-agent:local-data-cleared'
 
 export function defaultSettings(): AppSettings {
   // Empty means same-origin, which is the correct default for a deployment and
@@ -76,6 +81,14 @@ export function loadSettings(): AppSettings {
     const parsed = JSON.parse(raw) as Partial<AppSettings>
     const storedBaseUrl =
       typeof parsed.baseUrl === 'string' ? parsed.baseUrl.trim() : ''
+    if (backendUrlError(storedBaseUrl)) {
+      try {
+        localStorage.removeItem(SETTINGS_STORAGE_KEY)
+      } catch {
+        /* storage may be blocked */
+      }
+      return defaultSettings()
+    }
 
     // A browser can retain the development setting (localhost:8787) when the
     // same profile later opens the deployed app. In production that points at
@@ -104,7 +117,28 @@ export function loadSettings(): AppSettings {
 }
 
 export function saveSettings(settings: AppSettings): void {
+  if (backendUrlError(settings.baseUrl)) return
   safeSetItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings))
+}
+
+export function backendUrlError(value: string): string | null {
+  const input = value.trim()
+  if (!input) return null
+  if (
+    !/^https?:\/\//i.test(input) &&
+    !(input.startsWith('/') && !input.startsWith('//'))
+  )
+    return '请填写 HTTP(S) 服务地址，或留空使用本站地址。'
+  try {
+    const url = new URL(input, 'https://same-origin.invalid')
+    if (url.username || url.password || url.search || url.hash)
+      return '地址中不能包含账号、密码、查询参数或片段。模型密钥只配置在后端。'
+    if (url.protocol !== 'http:' && url.protocol !== 'https:')
+      return '仅支持 HTTP(S) 服务地址。'
+    return null
+  } catch {
+    return '服务地址格式无效，请检查主机与端口。'
+  }
 }
 
 /**
@@ -117,30 +151,38 @@ export function normalizeBaseUrl(value: string): string {
 }
 
 /**
- * Remove every Career Agent key from localStorage: settings, input drafts and
- * the local run index. Used by the "clear local data" control.
+ * Remove every Career Agent key from localStorage, including local-only
+ * single-user profiles. Used by the "clear local data" control.
  */
 export function clearLocalData(): void {
   try {
-    if (typeof localStorage === 'undefined') {
-      return
-    }
-    const keys: string[] = []
-    for (let i = 0; i < localStorage.length; i += 1) {
-      const key = localStorage.key(i)
-      if (
-        key &&
-        (key === SETTINGS_STORAGE_KEY ||
-          key === RUNS_STORAGE_KEY ||
-          key.startsWith(DRAFT_STORAGE_PREFIX))
-      ) {
-        keys.push(key)
+    if (typeof localStorage !== 'undefined') {
+      const keys: string[] = []
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const key = localStorage.key(i)
+        if (
+          key &&
+          (key === SETTINGS_STORAGE_KEY ||
+            key === RUNS_STORAGE_KEY ||
+            key.startsWith(RUNS_STORAGE_PREFIX) ||
+            key.startsWith(DRAFT_STORAGE_PREFIX) ||
+            key.startsWith(LOCAL_PROFILE_STORAGE_PREFIX))
+        ) {
+          keys.push(key)
+        }
       }
-    }
-    for (const key of keys) {
-      localStorage.removeItem(key)
+      for (const key of keys) {
+        localStorage.removeItem(key)
+      }
     }
   } catch {
     // Nothing to clear if storage is unavailable.
+  }
+  try {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event(LOCAL_DATA_CLEARED_EVENT))
+    }
+  } catch {
+    // The caller still gets a best-effort storage clear in restricted viewers.
   }
 }

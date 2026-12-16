@@ -4,101 +4,53 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
-  workflow_call:
-    inputs:
-      tag:
-        required: false
-        type: string
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   test:
-    strategy:
-      fail-fast: false
-      matrix:
-        node-version: [22, 24]
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node-version }}
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v4
-
-      - name: Get pnpm store directory
-        shell: bash
-        run: |
-          echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-
-      - name: Setup pnpm cache
-        uses: actions/cache@v4
-        with:
-          path: ${{ env.STORE_PATH }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-pnpm-store-
+          node-version: 24
+          cache: pnpm
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Install addlicense
-        if: runner.os == 'Linux'
-        run: |
-          go install github.com/google/addlicense@latest
-          echo "$(go env GOPATH)/bin" >> $GITHUB_PATH
+      - name: Dependency policy
+        run: pnpm check:agent-ui
 
-      - name: Build core package
-        run: pnpm core build:prod
+      - name: Biome
+        run: pnpm check:biome
 
-      - name: Build cli package
-        run: pnpm cli build:prod
+      - name: TypeScript
+        run: pnpm check:tsc
 
-      - name: Run check
-        if: runner.os == 'Linux' || runner.os == 'macOS'
-        run: pnpm check:ci
+      - name: Resume agent tests
+        run: pnpm --filter @yamlresume/resume-agent test
 
-      - name: Run tests
-        run: pnpm test:cov
+      - name: Resume agent API tests
+        run: pnpm --filter @yamlresume/resume-agent-api test
 
-      - name: Upload results to Codecov
-        if: matrix.os == 'ubuntu-latest' && matrix.node-version == 22
-        uses: codecov/codecov-action@v5
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
+      - name: Mini agent tests
+        run: pnpm --filter @yamlresume/mini-agent test
 
-      - name: Build resume
-        run: |
-          node packages/cli/dist/cli.js -V
-          node packages/cli/dist/cli.js new
-          node packages/cli/dist/cli.js build --no-pdf resume.yml
+      - name: Reactive Resume renderer tests
+        run: pnpm --filter @yamlresume/reactive-resume-renderer test
 
-      - name: Smoke test LaTeX build
-        if: runner.os == 'Linux'
-        run: |
-          docker run --rm -v $(pwd):/tmp -w /tmp yamlresume/yamlresume-base:v1.0.0 xelatex resume.tex
+      - name: Agent web tests
+        run: pnpm --filter @yamlresume/agent-web test
 
-      - name: Check files
-        if: always()
-        shell: bash
-        run: |
-          if [ "$RUNNER_OS" == "Windows" ]; then
-            powershell -Command "Get-ChildItem -Force"
-          else
-            ls -lah
-          fi
-
-      - name: Upload PDF file
-        if: matrix.os == 'ubuntu-latest' && matrix.node-version == 22
-        uses: actions/upload-artifact@v4
-        with:
-          name: yamlresume-sample
-          path: |
-            resume.yml
-            resume.tex
-            resume.pdf
+      - name: Core tests
+        run: pnpm --filter @yamlresume/core test

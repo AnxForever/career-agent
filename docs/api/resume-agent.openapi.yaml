@@ -15,6 +15,7 @@ tags:
   - name: Authentication
   - name: Provider Credentials
   - name: Resume Agent
+  - name: Job Workspace
 paths:
   /healthz:
     get:
@@ -400,6 +401,1125 @@ paths:
           description: Profile absent or deleted
         '401':
           $ref: '#/components/responses/AuthenticationRequired'
+  /v1/jobs:
+    get:
+      tags: [Job Workspace]
+      operationId: listJobs
+      summary: List the current user's saved jobs and tailoring runs
+      description: |
+        Returns at most 200 jobs owned by the authenticated user. Each job's
+        run list contains only association metadata and the run stage; use the
+        existing GET /v1/runs/{id} endpoint for a run's result. This GET is
+        read-only and never starts or resumes model work.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Current user's jobs
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/JobListResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '503':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags: [Job Workspace]
+      operationId: createJob
+      summary: Save a job posting for the current user
+      description: |
+        The client supplies a stable UUID before sending. Repeating the same
+        UUID and identical JobFields after a lost response returns the same
+        record; reusing it with different fields returns 409. Job status tracks
+        the user's application, independently from the nested Run status.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateJobRequest'
+      responses:
+        '201':
+          description: Job created or idempotently replayed
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [job]
+                        properties:
+                          job:
+                            $ref: '#/components/schemas/JobRecord'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '409':
+          description: The job ID conflicts with different fields (job_id_conflict) or the owner's 200-job limit is reached (job_limit_reached)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          $ref: '#/components/responses/InternalError'
+  /v1/jobs/{id}:
+    get:
+      tags: [Job Workspace]
+      operationId: getJob
+      summary: Read one job owned by the current user
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Job and associated run summaries
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [job]
+                        properties:
+                          job:
+                            $ref: '#/components/schemas/JobRecord'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '404':
+          description: Job does not exist or is not owned by this account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          $ref: '#/components/responses/InternalError'
+    put:
+      tags: [Job Workspace]
+      operationId: updateJob
+      summary: Replace a job owned by the current user using compare-and-swap
+      description: The expected revision prevents stale tabs from replacing newer edits.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateJobRequest'
+      responses:
+        '200':
+          description: Updated job and new revision
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [job]
+                        properties:
+                          job:
+                            $ref: '#/components/schemas/JobRecord'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '404':
+          description: Job does not exist or is not owned by this account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: Job revision is stale (job_revision_conflict)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [Job Workspace]
+      operationId: deleteJob
+      summary: Delete a job owned by the current user without deleting its independent runs
+      description: |
+        Requires the current Job revision. Deletion removes the job and its
+        association metadata and its assistant session only after the user
+        confirms deletion and all assistant turns reach terminal states.
+        Linked Runs, their resume versions, and ownership records remain
+        available from run history. A pending Run start must be retried or
+        reach a stable state before deletion.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteJobRequest'
+      responses:
+        '204':
+          description: Job and association metadata deleted
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '404':
+          description: Job does not exist or is not owned by this account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: Job revision is stale (job_revision_conflict), a Run start is pending (job_run_start_pending), or an assistant turn is not terminal (assistant_turn_active)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          $ref: '#/components/responses/InternalError'
+  /v1/jobs/{id}/runs:
+    post:
+      tags: [Job Workspace]
+      operationId: createJobResumeRun
+      summary: Start a tailoring run for the current user from a saved job and student resume
+      description: |
+        The server loads the current authenticated user's student resume, checks
+        its expected ID and revision, converts it to a YAMLResume object, and
+        combines that immutable snapshot with this Job's saved description. It
+        does not alter the source student resume. The first request atomically
+        reserves the operation against the account quota, any configured global
+        model-work quota, and the Job's 200-run limit before creating the durable
+        Run. An idempotency key is bound to the job revision, student-resume ID
+        and revision, preferences, and request snapshot. Replaying the same
+        request does not charge quota again; using its key with different input
+        returns 409. A pending operation can be resumed without another quota
+        charge through POST /v1/jobs/{id}/runs/{runId}/retry. Run status and
+        application status are separate fields.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JobRunStartRequest'
+      responses:
+        '202':
+          description: Run operation reserved and accepted; state may be pending or started
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/JobRunStartResponse'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '404':
+          description: Job does not exist or is not owned by this account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: A job or resume revision is stale (job_revision_conflict or student_resume_revision_conflict), the idempotency key conflicts (job_run_idempotency_conflict), or the Job has reached 200 Run operations (job_run_limit_reached)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: The job description has fewer than 20 characters (job_description_not_ready), the student resume is absent or incomplete (student_resume_not_ready), or tailoring input is invalid (invalid_job_run_request)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          $ref: '#/components/responses/WorkRateLimited'
+        '503':
+          description: The operation is durably pending (job_run_start_pending); retry by its returned runId
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /v1/jobs/{id}/runs/{runId}/retry:
+    post:
+      tags: [Job Workspace]
+      operationId: retryJobResumeRun
+      summary: Resume a pending job Run using its server-side request snapshot
+      description: |
+        This authenticated, owner-scoped action has an empty request body and
+        replays the operation for the supplied Job and runId. For a pending
+        operation, the server uses its encrypted request snapshot; the caller
+        does not resend candidate data or a model prompt. A retry never consumes
+        quota again. Replaying an already-started operation returns its original
+        response. A deleted or missing Run is marked missing and is never
+        silently recreated under the same ID; it returns 410 job_run_missing.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+      responses:
+        '202':
+          description: The pending operation was resumed or its started response was replayed without another quota charge
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/JobRunStartResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '404':
+          description: Job or associated Run is unknown or not owned by this account (job_not_found or job_run_not_found)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: The reserved Run ID conflicts with a different durable Run request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '410':
+          description: The Run was deleted and will not be recreated by a retry (job_run_missing)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: Pending operation remains recoverable (job_run_start_pending); retry later
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /v1/jobs/{id}/assistant:
+    get:
+      tags: [Job Workspace]
+      operationId: getJobAssistantSession
+      summary: Read the current user's assistant session for a saved job
+      description: |
+        Owner-scoped, read-only lookup. It returns the durable session slot,
+        which is null before the first message, and the configured provider
+        mode. GET never starts, resumes, or otherwise invokes model work.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The job's assistant session slot and runtime mode
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/JobAssistantSessionResponse'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '404':
+          description: Job does not exist or is not owned by this account (job_not_found)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [Job Workspace]
+      operationId: deleteJobAssistantSession
+      summary: Delete the current user's assistant session for a saved job
+      description: |
+        Requires explicit confirmation, the current session ID, and its
+        revision. A same-session revision mismatch returns
+        assistant_revision_conflict; an ID mismatch returns
+        assistant_session_conflict. The durable session is removed only after
+        all turns are terminal, with no turn running or awaiting confirmation.
+        Deletion clears assistant conversation data only; it leaves the job,
+        resume, and all existing Runs intact.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteJobAssistantSessionRequest'
+      responses:
+        '204':
+          description: Assistant session deleted
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '404':
+          description: Job does not exist or is not owned by this account (job_not_found)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: Same-session revision is stale (assistant_revision_conflict), session ID differs from the supplied pin (assistant_session_conflict), or a turn is running or awaiting confirmation (assistant_turn_active)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          $ref: '#/components/responses/InternalError'
+  /v1/jobs/{id}/assistant/messages:
+    post:
+      tags: [Job Workspace]
+      operationId: sendJobAssistantMessage
+      summary: Submit a user message to the job assistant
+      description: |
+        Owner-scoped turn creation pins both the session ID and revision. Send
+        expectedSessionId null when no session exists, or the current session
+        ID otherwise. A same-session revision mismatch returns
+        assistant_revision_conflict; an ID mismatch returns
+        assistant_session_conflict. For interview practice, message is the
+        user's answer and answerSubmission identifies a question by source turn
+        and question ID. The server resolves it only from a successful
+        prepare_interview result in this owner's current job session; the
+        source step must have succeeded and its question/evidence references
+        must be closed. A source turn may have failed later; a running or
+        unsuccessful preparation step is not eligible. The client cannot
+        provide question text or evidence. The source job and resume
+        IDs/revisions must still match the current saved materials.
+        Invalid or foreign question references return
+        assistant_interview_source_invalid before quota reservation; changed
+        job or resume versions return assistant_context_stale. The idempotency
+        key identifies the initial request, including its answer source:
+        replaying the same key, message, and source returns the existing turn
+        and does not reserve quota a second time; reusing the key with different
+        content or source conflicts. A tombstone for a deleted session prevents
+        replay from recreating it and returns assistant_session_deleted.
+        An explicit retry is a new provider attempt and may consume quota. The
+        turn persists user-visible messages/replies, validated practice source
+        references, bounded tool/feedback results and usage; prompts and raw
+        model completions are not returned. Each action
+        is bounded to 3 tool calls, 4 decisions, 6 model calls, 12,000 tokens,
+        and 90 seconds. The model may select analyze_job, match_resume,
+        prepare_interview, or tailor_resume; review_interview_answer is run
+        directly for an explicit answer submission, and run_reference is
+        server-controlled. Feedback uses four descriptive dimensions and quotes
+        from the submitted answer; it does not score or rank the candidate. An
+        interview answer is user-reported practice material and does not update
+        the saved resume, job status, or create a Run.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JobAssistantMessageRequest'
+      responses:
+        '202':
+          description: The user turn was accepted and persisted
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/JobAssistantMutationResponse'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '404':
+          description: Job does not exist or is not owned by this account (job_not_found)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: Same-session revision is stale (assistant_revision_conflict), session ID differs from the supplied pin (assistant_session_conflict), a deleted session is protected by its tombstone (assistant_session_deleted), the idempotency key conflicts (assistant_turn_idempotency_conflict), another turn is active (assistant_turn_active), job or resume context changed (assistant_context_stale), the session has 50 turns (assistant_turn_limit), or its persisted size limit was reached (assistant_session_too_large)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: The answer source turn, successful preparation step, question, or its evidence references are missing, foreign to this owner/job/session, or invalid (assistant_interview_source_invalid). Validation occurs before work quota reservation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          $ref: '#/components/responses/WorkRateLimited'
+        '503':
+          description: Model provider is not configured (llm_not_configured) or the durable turn is still pending (assistant_turn_pending)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /v1/jobs/{id}/assistant/turns/{turnId}/retry:
+    post:
+      tags: [Job Workspace]
+      operationId: retryJobAssistantTurn
+      summary: Explicitly retry a recoverable assistant turn
+      description: |
+        Owner-scoped retry uses the persisted turn and job/resume snapshot; it
+        does not accept a replacement message. Retry is explicit for interrupted
+        or outcome_unknown work, preserves the honest prior status until the
+        retry is recorded, and may consume additional provider quota. An
+        already active turn is not silently started again. Before acting, the
+        server compares expectedSessionId with the current session ID; an ID
+        mismatch returns assistant_session_conflict, while a revision mismatch
+        in the same session returns assistant_revision_conflict. This prevents
+        a stale turn ID from acting on a recreated session.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: turnId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JobAssistantRevisionRequest'
+      responses:
+        '202':
+          description: The explicit retry was accepted
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/JobAssistantMutationResponse'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '404':
+          description: Job or turn does not exist or is not owned by this account (job_not_found or assistant_turn_not_found)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: Session ID differs from the supplied pin (assistant_session_conflict), same-session revision is stale (assistant_revision_conflict), another turn is active (assistant_turn_active), the turn's job or resume snapshot is stale (assistant_context_stale), or the turn is not retryable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          $ref: '#/components/responses/WorkRateLimited'
+        '503':
+          description: Model provider is not configured (llm_not_configured) or the durable turn is still pending (assistant_turn_pending)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /v1/jobs/{id}/assistant/turns/{turnId}/cancel:
+    post:
+      tags: [Job Workspace]
+      operationId: cancelJobAssistantTurn
+      summary: Cancel an active assistant turn
+      description: |
+        Owner-scoped cancellation uses compare-and-swap against the session
+        ID and revision before acting, then records a cancelled terminal turn.
+        An ID mismatch returns assistant_session_conflict; a same-session
+        revision mismatch returns assistant_revision_conflict. This prevents a
+        stale turn ID from acting on a recreated session. Cancellation does not
+        delete the session, job, resume, or any Run already created by an earlier
+        confirmed action.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: turnId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JobAssistantRevisionRequest'
+      responses:
+        '200':
+          description: The updated session with a cancelled turn
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/JobAssistantMutationResponse'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '404':
+          description: Job or turn does not exist or is not owned by this account (job_not_found or assistant_turn_not_found)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: Session ID differs from the supplied pin (assistant_session_conflict), same-session revision is stale (assistant_revision_conflict), or another turn is active (assistant_turn_active)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: The cancellation result is still being persisted (assistant_turn_pending)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /v1/jobs/{id}/assistant/turns/{turnId}/confirm:
+    post:
+      tags: [Job Workspace]
+      operationId: confirmJobAssistantTurn
+      summary: Approve or reject a proposed tailoring Run
+      description: |
+        Confirmation applies only to a tailor_proposal step awaiting user
+        confirmation. Approval starts tailoring through the existing job Run
+        workflow; the assistant does not write a resume or create a parallel
+        Run format. Rejection records the decision without creating a Run.
+        Before acting, confirmation compares expectedSessionId and the session
+        revision. An ID mismatch returns assistant_session_conflict; a
+        same-session revision mismatch returns assistant_revision_conflict.
+        The proposal's saved job and resume revisions are also checked, so a
+        stale turn ID cannot act on a recreated session.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: turnId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JobAssistantConfirmRequest'
+      responses:
+        '202':
+          description: The decision was accepted; an approved proposal starts through the existing Run workflow
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/JobAssistantMutationResponse'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '404':
+          description: Job or turn does not exist or is not owned by this account (job_not_found or assistant_turn_not_found)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: Session ID differs from the supplied pin (assistant_session_conflict), same-session revision is stale (assistant_revision_conflict), another turn is active (assistant_turn_active), or the proposal's job or resume context is stale (assistant_context_stale)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          $ref: '#/components/responses/WorkRateLimited'
+        '503':
+          description: The confirmed Run is durably pending (assistant_turn_pending)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /v1/resumes/current:
+    get:
+      tags: [Student Resume]
+      operationId: getCurrentStudentResume
+      summary: Read the current student's resumable draft
+      description: |
+        Returns the one current draft or `data: null` before the first save.
+        Authenticated deployments scope it to the current account. The local
+        single-user runtime stores it in a dedicated SQLite table alongside
+        its app database so existing local backup and restore include it. A draft
+        may be incomplete and does not require a tailoring Run or a job post.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Current draft document, or null when none has been saved
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        oneOf:
+                          - $ref: '#/components/schemas/StudentResumeDocument'
+                          - type: 'null'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '503':
+          $ref: '#/components/responses/InternalError'
+    put:
+      tags: [Student Resume]
+      operationId: saveCurrentStudentResume
+      summary: Create or update the current resumable draft
+      description: |
+        Saves a draft using compare-and-swap. Use expectedRevision `0` for the
+        first save and the revision returned by the latest response after that.
+        Conflict returns 409 without replacing newer content. No required
+        fields are invented to make an incomplete draft pass the render schema.
+        An optional followUp explicitly confirms a persisted candidate response;
+        the submitted draft must equal exactly applying all persisted candidates
+        to the current authoritative draft. Document and task changes commit in
+        one transaction. A compose followUp saves the facts and a stable
+        continuation authorization; it does not call a model during this PUT.
+        Only a model/collect_facts response can authorize compose, and only a
+        model/compose_resume response can authorize accept_professional.
+        save_facts safely saves legacy or unknown-origin candidates without
+        generating a professional draft. Identical confirmationId retries return
+        the saved document only while its identity, revision and draft still match.
+        Ordinary saves preserve the current content stage. The success data remains
+        the document itself, with optional metadata and continuation fields.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveStudentResumeRequest'
+      responses:
+        '200':
+          description: Draft and new revision saved
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/StudentResumeDocument'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '409':
+          description: Another edit advanced the revision (student_resume_revision_conflict), the confirmation source or exact target is invalid (student_confirmation_source_invalid or student_confirmation_target_invalid), or the confirmation identity conflicts (student_confirmation_conflict)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          description: The bounded confirmation or task history is full (student_confirmation_limit); no partial save or model dispatch occurred
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: Atomic confirmation is unsupported (student_confirmation_unsupported) or could not commit (student_confirmation_unavailable); no model work started
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+    delete:
+      tags: [Student Resume]
+      operationId: deleteCurrentStudentResume
+      summary: Delete only the current student's resume document
+      description: |
+        Idempotently deletes the current document owned by the caller. This
+        does not delete the career profile, source materials or tailoring Runs.
+        The UI must confirm before calling this operation.
+      security:
+        - sessionCookie: []
+      responses:
+        '204':
+          description: Current resume absent or deleted
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/resumes/current/pdf:
+    post:
+      tags: [Student Resume]
+      operationId: renderCurrentStudentResumePdf
+      summary: Render the current saved revision as a PDF
+      description: |
+        Renders an immutable snapshot of the requested revision. The returned
+        bytes and metadata are shared by preview and download. The endpoint
+        accepts a revision only; it never accepts raw LaTeX from the caller.
+        A bounded inspection summary is returned atomically in an optional
+        ASCII header. It is bound to the same revision, template and actual
+        PDF SHA-256. Inspection failure preserves the valid PDF and reports
+        unverified checks; it does not certify glyph appearance or facts.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expectedRevision]
+              properties:
+                expectedRevision:
+                  type: integer
+                  minimum: 1
+      responses:
+        '200':
+          description: PDF for the requested saved revision
+          headers:
+            X-Resume-Revision: { schema: { type: string } }
+            X-Resume-Template: { schema: { type: string } }
+            X-Resume-Sha256: { schema: { type: string, pattern: '^[0-9a-f]{64}$' } }
+            X-Resume-Filename: { schema: { type: string } }
+            X-Resume-Inspection:
+              description: >-
+                Base64url-encoded JSON inspection summary (schemaVersion 1,
+                inspectionVersion pdf-text-v1), at most 4096 ASCII characters.
+                Contains no extracted text or field values. Clients must
+                verify PDF bytes and the revision/template/hash binding before
+                accepting it. Missing, unsupported or invalid summaries mean
+                not checked, while the PDF response remains compatible.
+              schema:
+                type: string
+                maxLength: 4096
+                pattern: '^[A-Za-z0-9_-]+$'
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '404':
+          description: No current student resume has been saved yet
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: The saved draft has a different revision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: Required information is missing from the render snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Account work quota exhausted or all safe PDF slots are busy
+          headers:
+            Retry-After:
+              description: Seconds before another attempt
+              schema: { type: integer, minimum: 1 }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: Safe PDF rendering is unavailable in this environment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /v1/resumes/task:
+    get:
+      operationId: getStudentResumeTask
+      summary: Restore the owner's resume task without changing the saved resume revision
+      description: |
+        Returns the persisted conversation, pending proposal, question and material
+        metadata for the current owner. Extracted material text remains server-side;
+        original image bytes are not retained. A proposal based on a different draft
+        revision/fingerprint is stale and cannot be auto-applied. There is no client
+        PUT operation for fabricating assistant or tool results. Clearing the current
+        resume also fences and clears this task.
+        taskId and revision identify the current task generation for confirmation.
+        The optional continuation restores the existing operation; this GET never
+        dispatches model work. A ready operation needs an explicit continue action
+        after refresh; running is polled, and an expired running operation is unknown.
+      responses:
+        '200':
+          description: Current task projection or null when no task exists
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        oneOf:
+                          - $ref: '#/components/schemas/StudentResumeTaskView'
+                          - type: 'null'
+        '401': { description: Authentication required }
+        '503': { description: Task state is temporarily unavailable }
+  /v1/resumes/materials:
+    post:
+      operationId: importStudentResumeMaterials
+      summary: Read free-form resume materials and propose facts and follow-up questions
+      description: |
+        Uses the authenticated owner's saved draft and checks draftRevision before
+        model work. Files and extracted statements are untrusted data. Returns
+        reviewable candidates and per-file status; does not save or auto-accept.
+        Up to 12 files, 12 MiB per file, 30 MiB file total, 32 MiB multipart body.
+        Extracted text context is bounded to 50000 characters without silent truncation.
+        Image interpretations require user verification. Scanned PDFs without text
+        report needs_text and suggest an image or selectable-text alternative.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [requestId, draftRevision, files]
+              properties:
+                requestId: { type: string, minLength: 8, maxLength: 64 }
+                draftRevision: { type: integer, minimum: 0 }
+                message: { type: string, maxLength: 4000 }
+                recentHistory:
+                  type: string
+                  description: JSON array using the existing interview history contract, at most 12 messages of 2000 characters.
+                files:
+                  type: array
+                  minItems: 1
+                  maxItems: 12
+                  items: { type: string, format: binary }
+      responses:
+        '200':
+          description: Materials read with review candidates or actionable follow-up; individual unreadable files are identified.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        allOf:
+                          - $ref: '#/components/schemas/StudentResumeInterviewResponse'
+                          - type: object
+                            required: [materials]
+        '400': { description: Invalid multipart metadata, format, or file count }
+        '401': { description: Authentication required }
+        '409': { description: Draft revision changed before processing }
+        '413': { description: File, body, or extracted text budget exceeded }
+        '429': { description: Model work rate limit reached }
+        '502': { description: Model could not produce a valid candidate; draft unchanged }
+        '503': { description: Configured model temporarily unavailable }
+  /v1/resumes/interview:
+    post:
+      tags: [Student Resume]
+      operationId: interviewForStudentResume
+      summary: Ask one question and return source-linked draft suggestions
+      description: |
+        The model can propose fields only when each proposal cites an exact
+        substring of a submitted user message. Suggestions and questions are
+        returned separately from the saved draft. Accepting a suggestion is a
+        later UI action followed by a revision-checked PUT.
+        When continuationId is supplied, use the continuation's same requestId,
+        saved draftRevision, intent compose, and the exact message
+        "请根据我已确认的经历整理一份专业简历，保留事实，不新增成果。"
+        without attachments. A running operation returns busy. An existing response
+        is replayed without another model call only while its target remains current;
+        accepting that response clears the pending candidates and ends this operation.
+        An unknown outcome must not trigger an automatic new request. A retry with a
+        new requestId requires an explicit new user action. Candidate provenance is
+        generated by server code, does not establish factual truth, and never accepts
+        the professional candidates on the user's behalf.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StudentResumeInterviewRequest'
+      responses:
+        '200':
+          description: One focused question or source-linked suggestions
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/StudentResumeInterviewResponse'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '409':
+          description: The draft or task generation changed, the continuation target or frozen request differs, the operation is busy, or an interrupted or unknown operation requires explicit retry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Account work quota exhausted or all safe PDF slots are busy
+          headers:
+            Retry-After:
+              description: Seconds before another attempt
+              schema: { type: integer, minimum: 1 }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '502':
+          $ref: '#/components/responses/LlmRequestFailed'
+        '503':
+          $ref: '#/components/responses/LlmNotConfigured'
   /v1/chat:
     post:
       tags: [Resume Agent]
@@ -430,7 +1550,15 @@ paths:
         '401':
           $ref: '#/components/responses/AuthenticationRequired'
         '429':
-          $ref: '#/components/responses/WorkRateLimited'
+          description: Account work quota exhausted or all safe PDF slots are busy
+          headers:
+            Retry-After:
+              description: Seconds before another attempt
+              schema: { type: integer, minimum: 1 }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
         '502':
           $ref: '#/components/responses/LlmRequestFailed'
         '503':
@@ -565,6 +1693,45 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
+    delete:
+      tags: [Resume Agent]
+      operationId: deleteResumeRun
+      security:
+        - sessionCookie: []
+      summary: Delete the caller's terminal resume-tailoring run
+      description: |
+        Deletes the stored request, checkpoint, result, versions, and durable
+        queue rows for a completed or failed Run. Any nonterminal Run, waiting
+        for user input Run, or Run with unacknowledged durable work is rejected
+        with 409. The operation does not claim to cancel a Provider request
+        that has already been sent. Other users' and unknown IDs both return
+        the same 404 response.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: The terminal Run and stored payload have been deleted
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '404':
+          description: Run is unknown or not owned by the caller
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: Run is active, waiting for input, or has pending work
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /v1/runs/{id}/answers:
     post:
       tags: [Resume Agent]
@@ -643,6 +1810,159 @@ paths:
                 $ref: '#/components/schemas/ErrorEnvelope'
         '500':
           $ref: '#/components/responses/InternalError'
+  /v1/runs/{id}/rewrite-suggestion:
+    post:
+      tags: [Resume Agent]
+      operationId: suggestParagraphRewrite
+      security:
+        - sessionCookie: []
+      summary: Suggest a rewrite for one paragraph in a completed resume Run
+      description: |
+        Uses the caller's current YAML draft and the immutable result of an
+        owned, completed Run to produce one reviewable paragraph suggestion.
+        The server supplies trusted job and source-evidence context; evidence
+        identifiers are never accepted from the browser. The suggestion does
+        not modify the Run or save a version. Offline mode returns 503 because
+        it does not generate rewrite suggestions. JSON request bodies are
+        limited to 1,000,000 bytes.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ParagraphRewriteRequest'
+      responses:
+        '200':
+          description: A suggestion to compare, accept, or discard in the client
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ParagraphRewriteSuggestion'
+        '400':
+          description: The request body or current YAML resume is invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '404':
+          description: Run is unknown or not owned by the caller
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: Run is not complete or the selected paragraph is stale or unsupported
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: The model suggestion is invalid or adds unsupported facts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          $ref: '#/components/responses/WorkRateLimited'
+        '502':
+          description: The configured model failed to return a valid suggestion
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: Model configuration is unavailable or the provider is offline
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '504':
+          description: The model call exceeded its configured timeout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /v1/runs/{id}/versions:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Resume Agent]
+      operationId: listResumeVersions
+      summary: List the generated baseline and explicitly saved user versions
+      description: Uses the same Run ownership check as GET Run; legacy completed Runs expose a generated baseline without a migration.
+      responses:
+        '200':
+          description: Version summaries in creation order; no resume bodies
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/ResumeVersionSummary' } }
+        '404': { description: Missing Run or not owned by this account }
+        '409': { description: Run is not completed }
+    post:
+      tags: [Resume Agent]
+      operationId: saveResumeVersion
+      summary: Validate, render and atomically save a confirmed user revision without calling the LLM
+      description: Keeps the generated Run result immutable. Same-key same-content retries replay the saved version; a stale parent or changed content under one key returns 409. At most 20 user versions per Run. Rendering may report individual format failures.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SaveResumeVersionRequest' }
+      responses:
+        '201':
+          description: Saved or replayed version with its own rendered artifacts
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ResumeVersion' }
+        '400': { description: Invalid YAML, schema, metadata or missing confirmation }
+        '404': { description: Missing Run or not owned by this account }
+        '409': { description: Incomplete Run, stale parent, version limit or idempotency conflict }
+        '429': { description: Account work quota reached }
+        '502': { description: No artifact could be rendered; nothing saved }
+  /v1/runs/{id}/versions/{versionId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: versionId, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Resume Agent]
+      operationId: getResumeVersion
+      summary: Read one immutable version and its corresponding artifacts
+      responses:
+        '200':
+          description: A generated baseline or a user-reviewed version
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ResumeVersion' }
+        '404': { description: Missing Run/version or not owned by this account }
 components:
   securitySchemes:
     sessionCookie:
@@ -697,10 +2017,10 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorEnvelope'
     WorkRateLimited:
-      description: The authenticated account has exhausted its shared model-work allowance
+      description: The authenticated account or a configured global model-work quota is exhausted
       headers:
         Retry-After:
-          description: Integer seconds until the account's current fixed window resets
+          description: Seconds until the limiting quota window resets
           schema:
             type: integer
             minimum: 1
@@ -715,6 +2035,35 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorEnvelope'
   schemas:
+    ResumeVersionSummary:
+      type: object
+      required: [id, kind, title, createdAt]
+      properties:
+        id: { type: string }
+        parentId: { type: string }
+        kind: { type: string, enum: [generated, user] }
+        title: { type: string }
+        createdAt: { type: string, format: date-time }
+    SaveResumeVersionRequest:
+      type: object
+      required: [yaml, baseVersionId, idempotencyKey, confirmed]
+      properties:
+        yaml: { type: string, minLength: 1, maxLength: 200000 }
+        baseVersionId: { type: string, minLength: 1, maxLength: 100 }
+        idempotencyKey: { type: string, minLength: 1, maxLength: 120 }
+        title: { type: string, minLength: 1, maxLength: 80 }
+        style: { type: string, default: ats-compact, enum: [ats-compact, modern-professional, modern-classic, modern-casual, developer-two-column, executive-serif, creative-sidebar, technical-compact, editorial-modern] }
+        confirmed: { type: boolean, const: true }
+    ResumeVersion:
+      allOf:
+        - $ref: '#/components/schemas/ResumeVersionSummary'
+        - type: object
+          required: [yaml, resume, variants, diff]
+          properties:
+            yaml: { type: string }
+            resume: { type: object, additionalProperties: true }
+            variants: { type: array, items: { $ref: '#/components/schemas/RenderedVariant' } }
+            diff: { $ref: '#/components/schemas/ResumeDiff' }
     ChatMessage:
       type: object
       additionalProperties: false
@@ -899,6 +2248,1227 @@ components:
               type: array
               items:
                 type: object
+    JobStatus:
+      type: string
+      enum: [saved, preparing, applied, interview, offer, rejected, withdrawn]
+    JobFields:
+      type: object
+      additionalProperties: false
+      required: [title, jobDescription]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        company:
+          type: string
+          maxLength: 200
+          default: ''
+        location:
+          type: string
+          maxLength: 200
+          default: ''
+        sourceUrl:
+          type: string
+          maxLength: 2048
+          default: ''
+          description: Optional absolute HTTP(S) URL without user information; empty string means unset.
+          anyOf:
+            - const: ''
+            - type: string
+              format: uri
+              pattern: '^https?://[^/@?#]+(?:[/?#][^\s]*)?$'
+        jobDescription:
+          type: string
+          maxLength: 30000
+          description: >
+            May be empty while saving a job. A tailoring Run needs at least 20
+            characters of job description.
+        status:
+          $ref: '#/components/schemas/JobStatus'
+          default: saved
+        notes:
+          type: string
+          maxLength: 5000
+          default: ''
+        appliedOn:
+          oneOf:
+            - type: string
+              format: date
+              pattern: '^\d{4}-\d{2}-\d{2}$'
+            - type: 'null'
+          default: null
+        nextActionOn:
+          oneOf:
+            - type: string
+              format: date
+              pattern: '^\d{4}-\d{2}-\d{2}$'
+            - type: 'null'
+          default: null
+    CreateJobRequest:
+      type: object
+      additionalProperties: false
+      required: [id, job]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Client-generated stable ID used to safely replay a create after a lost response.
+        job:
+          $ref: '#/components/schemas/JobFields'
+    UpdateJobRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedRevision, job]
+      properties:
+        expectedRevision:
+          type: integer
+          minimum: 1
+        job:
+          $ref: '#/components/schemas/JobFields'
+    DeleteJobRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedRevision]
+      properties:
+        expectedRevision:
+          type: integer
+          minimum: 1
+    JobRunSummary:
+      type: object
+      additionalProperties: false
+      required: [runId, resumeId, state, runStatus, createdAt, resumeRevision, jobRevision]
+      properties:
+        runId:
+          type: string
+          maxLength: 128
+        resumeId:
+          type: string
+          maxLength: 128
+        state:
+          type: string
+          enum: [pending, started, missing]
+          description: Association state; a pending start can be resumed explicitly by the owner.
+        runStatus:
+          description: Workflow stage, separate from the parent Job's application status.
+          oneOf:
+            - $ref: '#/components/schemas/AgentRunStatus'
+            - type: 'null'
+        createdAt:
+          type: string
+          format: date-time
+        resumeRevision:
+          type: integer
+          minimum: 1
+        jobRevision:
+          type: integer
+          minimum: 1
+    JobRecord:
+      type: object
+      additionalProperties: false
+      required: [id, revision, createdAt, updatedAt, title, company, location, sourceUrl, jobDescription, status, notes, appliedOn, nextActionOn, runs]
+      properties:
+        id:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          minimum: 1
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        company:
+          type: string
+          maxLength: 200
+        location:
+          type: string
+          maxLength: 200
+        sourceUrl:
+          type: string
+          maxLength: 2048
+          description: Empty string means unset; non-empty values use HTTP(S) without user information.
+          anyOf:
+            - const: ''
+            - type: string
+              format: uri
+              pattern: '^https?://[^/@?#]+(?:[/?#][^\s]*)?$'
+        jobDescription:
+          type: string
+          maxLength: 30000
+        status:
+          $ref: '#/components/schemas/JobStatus'
+          description: User-managed application status, not a tailoring Run stage.
+        notes:
+          type: string
+          maxLength: 5000
+        appliedOn:
+          oneOf:
+            - type: string
+              format: date
+              pattern: '^\d{4}-\d{2}-\d{2}$'
+            - type: 'null'
+        nextActionOn:
+          oneOf:
+            - type: string
+              format: date
+              pattern: '^\d{4}-\d{2}-\d{2}$'
+            - type: 'null'
+        runs:
+          type: array
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/JobRunSummary'
+    JobListResponse:
+      type: object
+      additionalProperties: false
+      required: [jobs]
+      properties:
+        jobs:
+          type: array
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/JobRecord'
+    JobRunStartRequest:
+      type: object
+      additionalProperties: false
+      required: [idempotencyKey, expectedJobRevision, expectedResumeId, expectedResumeRevision]
+      properties:
+        idempotencyKey:
+          type: string
+          minLength: 8
+          maxLength: 128
+          description: Same key and request replays the same operation without another quota charge.
+        expectedJobRevision:
+          type: integer
+          minimum: 1
+        expectedResumeId:
+          type: string
+          minLength: 1
+          maxLength: 128
+        expectedResumeRevision:
+          type: integer
+          minimum: 1
+        preferences:
+          $ref: '#/components/schemas/TailorPreferences'
+    JobRunStartResponse:
+      type: object
+      additionalProperties: false
+      required: [jobId, runId, resumeId, state, runStatus, createdAt, resumeRevision, jobRevision]
+      properties:
+        jobId:
+          type: string
+          format: uuid
+        runId:
+          type: string
+          maxLength: 128
+        resumeId:
+          type: string
+          maxLength: 128
+        state:
+          type: string
+          enum: [pending, started]
+        runStatus:
+          oneOf:
+            - $ref: '#/components/schemas/AgentRunStatus'
+            - type: 'null'
+        createdAt:
+          type: string
+          format: date-time
+        resumeRevision:
+          type: integer
+          minimum: 1
+        jobRevision:
+          type: integer
+          minimum: 1
+    JobAssistantSessionResponse:
+      type: object
+      additionalProperties: false
+      required: [session, mode]
+      properties:
+        session:
+          oneOf:
+            - $ref: '#/components/schemas/AssistantSession'
+            - type: 'null'
+        mode:
+          type: string
+          enum: [model, offline]
+    JobAssistantMutationResponse:
+      type: object
+      additionalProperties: false
+      required: [session, mode]
+      properties:
+        session:
+          $ref: '#/components/schemas/AssistantSession'
+        mode:
+          type: string
+          enum: [model, offline]
+    JobAssistantMessageRequest:
+      type: object
+      additionalProperties: false
+      required: [idempotencyKey, message, expectedRevision, expectedSessionId]
+      properties:
+        idempotencyKey:
+          type: string
+          minLength: 8
+          maxLength: 128
+        message:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        expectedRevision:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        expectedSessionId:
+          description: Null when no session exists; otherwise the current assistant session ID.
+          oneOf:
+            - type: string
+              minLength: 1
+              maxLength: 128
+            - type: 'null'
+        answerSubmission:
+          $ref: '#/components/schemas/JobAssistantAnswerSubmission'
+    JobAssistantAnswerSubmission:
+      type: object
+      additionalProperties: false
+      required: [sourceTurnId, questionId]
+      properties:
+        sourceTurnId:
+          type: string
+          minLength: 1
+          maxLength: 128
+        questionId:
+          type: string
+          minLength: 1
+          maxLength: 128
+    JobAssistantRevisionRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedRevision, expectedSessionId]
+      properties:
+        expectedRevision:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        expectedSessionId:
+          type: string
+          minLength: 1
+          maxLength: 128
+    JobAssistantConfirmRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedRevision, expectedSessionId, decision]
+      properties:
+        expectedRevision:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        expectedSessionId:
+          type: string
+          minLength: 1
+          maxLength: 128
+        decision:
+          type: string
+          enum: [approve, reject]
+    DeleteJobAssistantSessionRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedRevision, expectedSessionId, confirmed]
+      properties:
+        expectedRevision:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        expectedSessionId:
+          type: string
+          minLength: 1
+          maxLength: 128
+        confirmed:
+          type: boolean
+          const: true
+    AssistantSession:
+      type: object
+      additionalProperties: false
+      required: [id, jobId, status, revision, createdAt, updatedAt, turns]
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+        jobId:
+          type: string
+          minLength: 1
+          maxLength: 128
+        status:
+          type: string
+          enum: [active, stopped]
+        revision:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        turns:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/AssistantTurn'
+    AssistantTurn:
+      type: object
+      additionalProperties: false
+      required: [id, idempotencyKey, message, reply, needsInput, status, mode, steps, jobRevision, createdAt, updatedAt, usage]
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+        idempotencyKey:
+          type: string
+          minLength: 8
+          maxLength: 128
+        message:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        reply:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        needsInput:
+          type: boolean
+        practice:
+          $ref: '#/components/schemas/AssistantTurnPractice'
+        status:
+          type: string
+          enum: [running, awaiting_confirmation, completed, failed, cancelled, interrupted, outcome_unknown]
+        mode:
+          type: string
+          enum: [model, offline]
+        steps:
+          type: array
+          maxItems: 4
+          items:
+            $ref: '#/components/schemas/AssistantStep'
+        jobRevision:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        resumeId:
+          type: string
+          minLength: 1
+          maxLength: 128
+        resumeRevision:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        error:
+          $ref: '#/components/schemas/AssistantTurnError'
+        usage:
+          $ref: '#/components/schemas/AssistantTurnUsage'
+    AssistantTurnError:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 128 }
+        message: { type: string, minLength: 1, maxLength: 500 }
+    AssistantTurnPractice:
+      type: object
+      additionalProperties: false
+      required: [sourceTurnId, questionId, sourceJobRevision, sourceResumeId, sourceResumeRevision]
+      properties:
+        sourceTurnId: { type: string, minLength: 1, maxLength: 128 }
+        questionId: { type: string, minLength: 1, maxLength: 128 }
+        sourceJobRevision:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        sourceResumeId: { type: string, minLength: 1, maxLength: 128 }
+        sourceResumeRevision:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        previousAttemptTurnId: { type: string, minLength: 1, maxLength: 128 }
+    AssistantTurnUsage:
+      type: object
+      additionalProperties: false
+      required: [modelCalls, durationMs, transportAttempts]
+      properties:
+        modelCalls:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        durationMs:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        transportAttempts:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        provider:
+          type: string
+          minLength: 1
+          maxLength: 80
+        model:
+          type: string
+          minLength: 1
+          maxLength: 128
+        inputTokens:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        outputTokens:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+    AssistantTool:
+      type: string
+      enum: [analyze_job, match_resume, prepare_interview, tailor_resume, review_interview_answer, run_reference]
+    AssistantModelSelectableTool:
+      type: string
+      enum: [analyze_job, match_resume, prepare_interview, tailor_resume]
+      description: Model decisions can select these tools; run_reference is server-controlled.
+    AssistantStep:
+      type: object
+      additionalProperties: false
+      required: [id, tool, status, summary]
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+        tool:
+          $ref: '#/components/schemas/AssistantTool'
+        status:
+          type: string
+          enum: [running, succeeded, awaiting_confirmation, failed]
+        summary:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        result:
+          $ref: '#/components/schemas/AssistantToolResult'
+        error:
+          $ref: '#/components/schemas/AssistantTurnError'
+    AssistantJobRequirement:
+      type: object
+      additionalProperties: false
+      required: [id, text, keywords, importance, category]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 128 }
+        text: { type: string, minLength: 1, maxLength: 300 }
+        keywords:
+          type: array
+          maxItems: 12
+          items: { type: string, minLength: 1, maxLength: 80 }
+        importance:
+          type: string
+          enum: [must-have, nice-to-have]
+        category:
+          type: string
+          enum: [technical, domain, responsibility, soft-skill, other]
+    AssistantJobSpec:
+      type: object
+      additionalProperties: false
+      required: [targetTitle, seniority, summary, requirements, keywords]
+      properties:
+        targetTitle: { type: string, minLength: 1, maxLength: 200 }
+        seniority:
+          type: string
+          enum: [intern, junior, mid, senior, lead, unknown]
+        company: { type: string, maxLength: 200 }
+        summary: { type: string, minLength: 1, maxLength: 2000 }
+        requirements:
+          type: array
+          maxItems: 60
+          items:
+            $ref: '#/components/schemas/AssistantJobRequirement'
+        keywords:
+          type: array
+          maxItems: 60
+          items: { type: string, minLength: 1, maxLength: 80 }
+    AssistantEvidence:
+      type: object
+      additionalProperties: false
+      required: [id, path, section, text]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 256 }
+        path: { type: string, minLength: 1, maxLength: 512 }
+        section: { type: string, maxLength: 128 }
+        text: { type: string, maxLength: 1200 }
+    AssistantMatchedRequirement:
+      type: object
+      additionalProperties: false
+      required: [requirementId, requirement, status, evidenceIds, rationale]
+      properties:
+        requirementId: { type: string, minLength: 1, maxLength: 128 }
+        requirement: { type: string, minLength: 1, maxLength: 300 }
+        status:
+          type: string
+          enum: [matched, partial]
+        evidenceIds:
+          type: array
+          maxItems: 2
+          items: { type: string, minLength: 1, maxLength: 256 }
+        rationale: { type: string, maxLength: 500 }
+    AssistantMissingRequirement:
+      type: object
+      additionalProperties: false
+      required: [requirementId, requirement, status, evidenceIds, rationale]
+      properties:
+        requirementId: { type: string, minLength: 1, maxLength: 128 }
+        requirement: { type: string, minLength: 1, maxLength: 300 }
+        status: { type: string, const: missing }
+        evidenceIds:
+          type: array
+          maxItems: 2
+          items: { type: string, minLength: 1, maxLength: 256 }
+        rationale: { type: string, maxLength: 500 }
+    AssistantMatchReport:
+      type: object
+      additionalProperties: false
+      required: [score, matchedRequirements, missingRequirements, selectedEvidenceIds]
+      properties:
+        score: { type: number, minimum: 0, maximum: 1 }
+        matchedRequirements:
+          type: array
+          maxItems: 60
+          items:
+            $ref: '#/components/schemas/AssistantMatchedRequirement'
+        missingRequirements:
+          type: array
+          maxItems: 60
+          items:
+            $ref: '#/components/schemas/AssistantMissingRequirement'
+        selectedEvidenceIds:
+          type: array
+          maxItems: 120
+          items: { type: string, minLength: 1, maxLength: 256 }
+    AssistantToolQuestion:
+      type: object
+      additionalProperties: false
+      required: [id, question, requirementId, evidenceIds, sourceLabel]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 128 }
+        question: { type: string, minLength: 1, maxLength: 800 }
+        requirementId: { type: string, minLength: 1, maxLength: 128 }
+        evidenceIds:
+          type: array
+          maxItems: 20
+          items: { type: string, minLength: 1, maxLength: 256 }
+        sourceLabel:
+          type: string
+          enum: [resume_evidence, job_requirement_without_evidence]
+    AssistantInterviewSourceRequirement:
+      type: object
+      additionalProperties: false
+      required: [requirementId, text, sourceLabel]
+      properties:
+        requirementId: { type: string, minLength: 1, maxLength: 128 }
+        text: { type: string, minLength: 1, maxLength: 300 }
+        sourceLabel: { type: string, const: saved_job_description }
+    AssistantJobAnalysisResult:
+      type: object
+      additionalProperties: false
+      required: [kind, jobSpec]
+      properties:
+        kind: { type: string, const: job_analysis }
+        jobSpec: { $ref: '#/components/schemas/AssistantJobSpec' }
+    AssistantResumeMatchResult:
+      type: object
+      additionalProperties: false
+      required: [kind, jobSpec, matchReport, evidence]
+      properties:
+        kind: { type: string, const: resume_match }
+        jobSpec: { $ref: '#/components/schemas/AssistantJobSpec' }
+        matchReport: { $ref: '#/components/schemas/AssistantMatchReport' }
+        evidence:
+          type: array
+          maxItems: 120
+          items: { $ref: '#/components/schemas/AssistantEvidence' }
+    AssistantInterviewPreparationResult:
+      type: object
+      additionalProperties: false
+      required: [kind, questions, sourceRequirements, evidence]
+      properties:
+        kind: { type: string, const: interview_preparation }
+        questions:
+          type: array
+          minItems: 1
+          maxItems: 6
+          items: { $ref: '#/components/schemas/AssistantToolQuestion' }
+        sourceRequirements:
+          type: array
+          minItems: 1
+          maxItems: 6
+          items: { $ref: '#/components/schemas/AssistantInterviewSourceRequirement' }
+        evidence:
+          type: array
+          maxItems: 120
+          items: { $ref: '#/components/schemas/AssistantEvidence' }
+    AssistantInterviewFeedbackDimension:
+      type: object
+      additionalProperties: false
+      required: [dimension, status, feedback, answerQuotes, evidenceIds]
+      properties:
+        dimension:
+          type: string
+          enum: [relevance, structure, specificity, evidence]
+        status:
+          type: string
+          enum: [clear, partial, missing]
+        feedback: { type: string, minLength: 1, maxLength: 800 }
+        answerQuotes:
+          type: array
+          maxItems: 3
+          items: { type: string, minLength: 1, maxLength: 300 }
+        evidenceIds:
+          type: array
+          maxItems: 10
+          items: { type: string, minLength: 1, maxLength: 256 }
+    AssistantInterviewFeedbackResult:
+      type: object
+      additionalProperties: false
+      description: Descriptive practice feedback tied to the original question and pinned source evidence. It does not certify truth or modify a resume.
+      required: [kind, sourceTurnId, questionId, sourceJobRevision, sourceResumeId, sourceResumeRevision, sourceRequirement, evidence, summary, dimensions, improvements, followUps, claimsToVerify]
+      properties:
+        kind: { type: string, const: interview_feedback }
+        sourceTurnId: { type: string, minLength: 1, maxLength: 128 }
+        questionId: { type: string, minLength: 1, maxLength: 128 }
+        sourceJobRevision:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        sourceResumeId: { type: string, minLength: 1, maxLength: 128 }
+        sourceResumeRevision:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        sourceRequirement:
+          $ref: '#/components/schemas/AssistantInterviewSourceRequirement'
+        evidence:
+          type: array
+          maxItems: 20
+          items: { $ref: '#/components/schemas/AssistantEvidence' }
+        summary: { type: string, minLength: 1, maxLength: 1200 }
+        dimensions:
+          description: Exactly four qualitative dimensions. answerQuotes must be exact substrings of this turn's message; evidenceIds must resolve to this result's source evidence.
+          type: array
+          minItems: 4
+          maxItems: 4
+          items: { $ref: '#/components/schemas/AssistantInterviewFeedbackDimension' }
+        improvements:
+          type: array
+          maxItems: 3
+          items: { type: string, minLength: 1, maxLength: 500 }
+        followUps:
+          type: array
+          maxItems: 2
+          items: { type: string, minLength: 1, maxLength: 500 }
+        claimsToVerify:
+          description: Self-reported claims that are not validated as resume facts.
+          type: array
+          maxItems: 12
+          items:
+            type: object
+            additionalProperties: false
+            required: [quote, reason]
+            properties:
+              quote: { type: string, minLength: 1, maxLength: 300 }
+              reason: { type: string, minLength: 1, maxLength: 500 }
+        previousAttemptTurnId: { type: string, minLength: 1, maxLength: 128 }
+    AssistantTailorProposalResult:
+      type: object
+      additionalProperties: false
+      required: [kind, action, jobTitle, summary, jobRevision, resumeId, resumeRevision, preferences]
+      properties:
+        kind: { type: string, const: tailor_proposal }
+        action: { type: string, const: generate_tailored_resume }
+        jobTitle: { type: string, minLength: 1, maxLength: 200 }
+        summary: { type: string, minLength: 1, maxLength: 1000 }
+        jobRevision:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        resumeId: { type: string, minLength: 1, maxLength: 128 }
+        resumeRevision:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        preferences: { $ref: '#/components/schemas/TailorPreferences' }
+    AssistantRunReferenceResult:
+      type: object
+      additionalProperties: false
+      required: [kind, runId, runStatus, createdAt, jobRevision, resumeId, resumeRevision]
+      properties:
+        kind: { type: string, const: run_reference }
+        runId: { type: string, minLength: 1, maxLength: 128 }
+        runStatus: { $ref: '#/components/schemas/AgentRunStatus' }
+        createdAt: { type: string, format: date-time }
+        jobRevision:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        resumeId: { type: string, minLength: 1, maxLength: 128 }
+        resumeRevision:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+    AssistantToolResult:
+      oneOf:
+        - $ref: '#/components/schemas/AssistantJobAnalysisResult'
+        - $ref: '#/components/schemas/AssistantResumeMatchResult'
+        - $ref: '#/components/schemas/AssistantInterviewPreparationResult'
+        - $ref: '#/components/schemas/AssistantInterviewFeedbackResult'
+        - $ref: '#/components/schemas/AssistantTailorProposalResult'
+        - $ref: '#/components/schemas/AssistantRunReferenceResult'
+    StudentResumeDraft:
+      type: object
+      additionalProperties: false
+      required: [schemaVersion, template, basics, education, internships, projects, campusActivities, awards, skills]
+      properties:
+        schemaVersion: { type: integer, const: 1 }
+        template:
+          type: string
+          enum: [campus-clean, modern-professional, academic-classic, executive-serif, creative-sidebar, technical-compact, editorial-modern, rr-bronzor, rr-leafish, rr-pikachu]
+        basics:
+          type: object
+          additionalProperties: false
+          required: [name, email, phone, headline, url, location, summary]
+          properties:
+            name: { type: string, maxLength: 20000 }
+            email: { type: string, maxLength: 20000 }
+            phone: { type: string, maxLength: 20000 }
+            headline: { type: string, maxLength: 20000 }
+            url: { type: string, maxLength: 20000 }
+            location: { type: string, maxLength: 20000 }
+            summary: { type: string, maxLength: 20000 }
+        education:
+          type: array
+          maxItems: 30
+          items: { $ref: '#/components/schemas/StudentEducationDraft' }
+        internships:
+          type: array
+          maxItems: 30
+          items: { $ref: '#/components/schemas/StudentInternshipDraft' }
+        projects:
+          type: array
+          maxItems: 30
+          items: { $ref: '#/components/schemas/StudentProjectDraft' }
+        campusActivities:
+          type: array
+          maxItems: 30
+          items: { $ref: '#/components/schemas/StudentCampusActivityDraft' }
+        awards:
+          type: array
+          maxItems: 30
+          items: { $ref: '#/components/schemas/StudentAwardDraft' }
+        skills:
+          type: array
+          maxItems: 30
+          items: { $ref: '#/components/schemas/StudentSkillDraft' }
+    StudentEducationDraft:
+      type: object
+      additionalProperties: false
+      required: [id, institution, url, degree, area, startDate, endDate, score, courses, summary]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 128 }
+        institution: { type: string, maxLength: 20000 }
+        url: { type: string, maxLength: 20000 }
+        degree: { type: string, maxLength: 20000 }
+        area: { type: string, maxLength: 20000 }
+        startDate: { type: string, maxLength: 20000 }
+        endDate: { type: string, maxLength: 20000 }
+        score: { type: string, maxLength: 20000 }
+        courses: { type: string, maxLength: 20000 }
+        summary: { type: string, maxLength: 20000 }
+    StudentInternshipDraft:
+      type: object
+      additionalProperties: false
+      required: [id, name, position, startDate, endDate, summary, url, keywords]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 128 }
+        name: { type: string, maxLength: 20000 }
+        position: { type: string, maxLength: 20000 }
+        startDate: { type: string, maxLength: 20000 }
+        endDate: { type: string, maxLength: 20000 }
+        summary: { type: string, maxLength: 20000 }
+        url: { type: string, maxLength: 20000 }
+        keywords: { type: string, maxLength: 20000 }
+    StudentProjectDraft:
+      type: object
+      additionalProperties: false
+      required: [id, name, description, url, startDate, endDate, keywords, summary]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 128 }
+        name: { type: string, maxLength: 20000 }
+        description: { type: string, maxLength: 20000 }
+        url: { type: string, maxLength: 20000 }
+        startDate: { type: string, maxLength: 20000 }
+        endDate: { type: string, maxLength: 20000 }
+        keywords: { type: string, maxLength: 20000 }
+        summary: { type: string, maxLength: 20000 }
+    StudentCampusActivityDraft:
+      type: object
+      additionalProperties: false
+      required: [id, organization, position, startDate, endDate, summary, url]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 128 }
+        organization: { type: string, maxLength: 20000 }
+        position: { type: string, maxLength: 20000 }
+        startDate: { type: string, maxLength: 20000 }
+        endDate: { type: string, maxLength: 20000 }
+        summary: { type: string, maxLength: 20000 }
+        url: { type: string, maxLength: 20000 }
+    StudentAwardDraft:
+      type: object
+      additionalProperties: false
+      required: [id, awarder, title, date, summary]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 128 }
+        awarder: { type: string, maxLength: 20000 }
+        title: { type: string, maxLength: 20000 }
+        date: { type: string, maxLength: 20000 }
+        summary: { type: string, maxLength: 20000 }
+    StudentSkillDraft:
+      type: object
+      additionalProperties: false
+      required: [id, name, level, keywords]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 128 }
+        name: { type: string, maxLength: 20000 }
+        level: { type: string, maxLength: 20000 }
+        keywords: { type: string, maxLength: 20000 }
+    SaveStudentResumeRequest:
+      type: object
+      additionalProperties: false
+      required: [draft, expectedRevision]
+      properties:
+        draft: { $ref: '#/components/schemas/StudentResumeDraft' }
+        expectedRevision:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740990
+        followUp:
+          $ref: '#/components/schemas/StudentResumeConfirmationFollowUp'
+    StudentResumeConfirmationFollowUp:
+      type: object
+      additionalProperties: false
+      required: [kind, sourceRequestId, expectedTaskId, expectedTaskRevision, expectedDocumentId, confirmationId]
+      description: >-
+        A clear candidate requires kind=accept_professional and a server-persisted response
+        with mode=model and candidateOperation=compose_resume. Neither save_facts nor compose
+        authorizes clear. A client declaration cannot supply this provenance; the server
+        reconstructs the complete applied draft from its persisted candidates before the
+        atomic document and task update.
+      properties:
+        kind:
+          type: string
+          enum: [compose, accept_professional, save_facts]
+        sourceRequestId: { type: string, minLength: 1, maxLength: 128 }
+        expectedTaskId: { type: string, minLength: 1, maxLength: 128 }
+        expectedTaskRevision: { type: integer, minimum: 1, maximum: 9007199254740991 }
+        expectedDocumentId:
+          oneOf:
+            - { type: string, minLength: 1, maxLength: 128 }
+            - type: 'null'
+        confirmationId:
+          type: string
+          pattern: '^[A-Za-z0-9:_-]{8,64}$'
+          description: Stable for one explicit confirmation and its network retries.
+    StudentResumeDocumentMetadata:
+      type: object
+      additionalProperties: false
+      required: [stage]
+      properties:
+        stage:
+          type: string
+          enum: [draft, facts_confirmed, professional]
+          description: Server-owned acceptance stage; professional requires accepting professional candidates and does not certify factual truth or PDF export readiness.
+    StudentResumeContinuation:
+      type: object
+      additionalProperties: false
+      required: [id, requestId, confirmationId, sourceRequestId, documentId, draftRevision, draftFingerprint, status]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 128 }
+        requestId: { type: string, pattern: '^[A-Za-z0-9:_-]{8,64}$' }
+        confirmationId: { type: string, pattern: '^[A-Za-z0-9:_-]{8,64}$' }
+        sourceRequestId: { type: string, minLength: 1, maxLength: 128 }
+        documentId: { type: string, minLength: 1, maxLength: 128 }
+        draftRevision: { type: integer, minimum: 0, maximum: 9007199254740991 }
+        draftFingerprint: { type: string, pattern: '^[a-f0-9]{64}$' }
+        status:
+          type: string
+          enum: [ready, running, needs_review, needs_input, completed, interrupted, unknown, stale, blocked]
+        reason: { type: string, minLength: 1, maxLength: 100 }
+    StudentResumeDocument:
+      type: object
+      additionalProperties: false
+      required: [id, revision, createdAt, updatedAt, draft]
+      properties:
+        id: { type: string, format: uuid }
+        revision: { type: integer, minimum: 1 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        draft: { $ref: '#/components/schemas/StudentResumeDraft' }
+        metadata:
+          $ref: '#/components/schemas/StudentResumeDocumentMetadata'
+        continuation:
+          oneOf:
+            - $ref: '#/components/schemas/StudentResumeContinuation'
+            - type: 'null'
+    StudentResumeInterviewMessage:
+      type: object
+      additionalProperties: false
+      required: [id, role, content]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 128 }
+        role: { type: string, enum: [user, assistant] }
+        content: { type: string, minLength: 1, maxLength: 2000 }
+    StudentResumeInterviewRequest:
+      type: object
+      additionalProperties: false
+      required: [requestId, draftRevision, currentDraft, message]
+      properties:
+        requestId: { type: string, minLength: 8, maxLength: 64 }
+        draftRevision: { type: integer, minimum: 0 }
+        currentDraft: { $ref: '#/components/schemas/StudentResumeDraft' }
+        message: { type: string, minLength: 1, maxLength: 4000 }
+        continuationId:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Existing server-owned continuation ID; requires its stable requestId, saved revision and frozen compose request.
+        intent:
+          type: string
+          enum: [collect, compose, agent]
+          description: Omit for legacy fact collection; compose directly proposes professional edits from the confirmed draft; agent lets the bounded document planner choose tools. Suggestions require explicit acceptance.
+        recentHistory:
+          type: array
+          maxItems: 12
+          items: { $ref: '#/components/schemas/StudentResumeInterviewMessage' }
+    StudentResumeInterviewFieldSource:
+      type: object
+      additionalProperties: false
+      required: [messageId, quote]
+      properties:
+        messageId: { type: string, minLength: 1, maxLength: 128 }
+        quote: { type: string, minLength: 1, maxLength: 1000, pattern: '\S' }
+    StudentResumeInterviewFieldSuggestion:
+      description: >-
+        A legacy nonempty set has no operation property. An explicit clear carries
+        exactly operation=clear, field=description and an empty string value;
+        missing, nonempty or whitespace-only clear values are invalid. Collection,
+        candidate grouping, response provenance and confirmation constraints also apply.
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [field, value, source]
+          properties:
+            field: { type: string, minLength: 1, maxLength: 64 }
+            value: { type: string, minLength: 1, maxLength: 4000, pattern: '\S' }
+            source: { $ref: '#/components/schemas/StudentResumeInterviewFieldSource' }
+        - type: object
+          additionalProperties: false
+          required: [operation, field, value, source]
+          properties:
+            operation: { type: string, const: clear }
+            field: { type: string, const: description }
+            value: { type: string, const: '' }
+            source: { $ref: '#/components/schemas/StudentResumeInterviewFieldSource' }
+    StudentResumeInterviewCandidate:
+      type: object
+      additionalProperties: false
+      required: [proposalId, collection, entryId, isNewEntry, fields]
+      description: >-
+        Clear is allowed only for collection=projects, isNewEntry=false and an existing
+        entryId. The same candidate must include a nonempty summary set, which may be
+        unchanged to show the retained responsibilities for review. Fields are applied
+        together; clearing writes an empty string without deleting the description key.
+        Clear-only groups, new entries and other collections are invalid.
+      properties:
+        proposalId: { type: string }
+        collection:
+          type: string
+          enum: [basics, education, internships, projects, campusActivities, awards, skills]
+        entryId: { type: string }
+        isNewEntry: { type: boolean }
+        fields:
+          type: array
+          minItems: 1
+          maxItems: 12
+          items: { $ref: '#/components/schemas/StudentResumeInterviewFieldSuggestion' }
+    StudentResumeInterviewQuestion:
+      type: object
+      additionalProperties: false
+      required: [collection, field, question, reason, optional, canSkip]
+      properties:
+        collection:
+          type: string
+          enum: [basics, education, internships, projects, campusActivities, awards, skills]
+        field: { type: string }
+        question: { type: string, minLength: 1, maxLength: 600 }
+        reason: { type: string, minLength: 1, maxLength: 300 }
+        optional: { type: boolean }
+        canSkip: { type: boolean, const: true }
+    StudentResumeInterviewResponse:
+      type: object
+      additionalProperties: false
+      required: [mode, requestId, draftRevision, reply, candidates, nextQuestion, status, warnings]
+      description: >-
+        Any clear candidate requires mode=model and the server-owned
+        candidateOperation=compose_resume. Guided, collect_facts and legacy responses
+        without provenance cannot clear fields. Ordinary nonempty set candidates remain
+        compatible with legacy responses that omit candidateOperation.
+      properties:
+        mode: { type: string, enum: [model, guided] }
+        requestId: { type: string }
+        draftRevision: { type: integer, minimum: 0 }
+        reply: { type: string, minLength: 1, maxLength: 2000 }
+        candidates:
+          type: array
+          maxItems: 12
+          items: { $ref: '#/components/schemas/StudentResumeInterviewCandidate' }
+        candidateOperation:
+          type: string
+          readOnly: true
+          enum: [collect_facts, compose_resume]
+          description: Server-assigned tool that produced the returned candidates; does not verify factual truth. It is absent for legacy responses or when no candidates were produced. Never infer it from any earlier tool step or a model-supplied field.
+        nextQuestion:
+          oneOf:
+            - $ref: '#/components/schemas/StudentResumeInterviewQuestion'
+            - type: 'null'
+        status: { type: string, enum: [continue, complete, skipped] }
+        warnings:
+          type: array
+          maxItems: 8
+          items: { type: string, maxLength: 300 }
+        materials:
+          type: array
+          maxItems: 24
+          description: Present for the material-upload endpoint; source files are not automatically retained.
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, filename, mediaType, status]
+            properties:
+              id: { type: string }
+              filename: { type: string }
+              mediaType: { type: string }
+              status: { type: string, enum: [ready, needs_text, failed] }
+              code: { type: string }
+              message: { type: string }
+        agent:
+          $ref: '#/components/schemas/StudentResumeAgentResult'
+    StudentResumeAgentResult:
+      type: object
+      additionalProperties: false
+      required: [status, steps]
+      properties:
+        status:
+          type: string
+          enum: [completed, needs_input, needs_review, limited, cancelled, outcome_unknown, failed]
+        steps:
+          type: array
+          maxItems: 5
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, tool, status, summary]
+            properties:
+              id: { type: string, maxLength: 64 }
+              tool:
+                type: string
+                enum: [read_resume, assess_resume, collect_facts, compose_resume, recommend_style]
+              status: { type: string, enum: [succeeded, reused, failed] }
+              summary: { type: string, maxLength: 300 }
+        styleRecommendation:
+          type: object
+          additionalProperties: false
+          required: [template, reason]
+          properties:
+            template:
+              type: string
+              enum: [campus-clean, modern-professional, academic-classic, executive-serif, creative-sidebar, technical-compact, editorial-modern, rr-bronzor, rr-leafish, rr-pikachu]
+            reason: { type: string, minLength: 1, maxLength: 300 }
+        usage:
+          type: object
+          required: [modelCalls, toolCalls, totalTokens, durationMs]
+          properties:
+            modelCalls: { type: integer, minimum: 0 }
+            toolCalls: { type: integer, minimum: 0 }
+            totalTokens: { type: integer, minimum: 0 }
+            durationMs: { type: integer, minimum: 0 }
+        error:
+          type: object
+          required: [code]
+          properties:
+            code: { type: string, maxLength: 100 }
+    StudentResumeTaskView:
+      type: object
+      additionalProperties: false
+      required: [taskId, revision, draftRevision, draftFingerprint, goal, history, response, status, materials, stale, createdAt, updatedAt]
+      properties:
+        taskId: { type: string }
+        revision: { type: integer, minimum: 1 }
+        draftRevision: { type: integer, minimum: 0 }
+        draftFingerprint: { type: string, pattern: '^[a-f0-9]{64}$' }
+        continuation:
+          oneOf:
+            - $ref: '#/components/schemas/StudentResumeContinuation'
+            - type: 'null'
+        goal: { type: string, maxLength: 4000 }
+        history:
+          type: array
+          maxItems: 64
+          items:
+            type: object
+            required: [id, role, content]
+            properties:
+              id: { type: string }
+              role: { type: string, enum: [user, assistant] }
+              content: { type: string, maxLength: 4000 }
+        response:
+          oneOf:
+            - $ref: '#/components/schemas/StudentResumeInterviewResponse'
+            - type: 'null'
+        status:
+          type: string
+          enum: [idle, running, needs_input, needs_review, completed, interrupted, stale]
+        materials:
+          type: array
+          maxItems: 12
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, filename, mediaType, requiresReupload, characterCount]
+            properties:
+              id: { type: string }
+              filename: { type: string }
+              mediaType: { type: string }
+              requiresReupload: { type: boolean }
+              characterCount: { type: integer, minimum: 0 }
+        stale: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
     ApiMeta:
       type: object
       required: [apiVersion, requestId]
@@ -944,6 +3514,59 @@ components:
                 - invalid_profile
                 - profile_not_found
                 - profile_unavailable
+                - invalid_student_resume
+                - student_resume_unavailable
+                - student_resume_revision_conflict
+                - student_resume_load_failed
+                - student_resume_save_failed
+                - student_confirmation_conflict
+                - student_confirmation_source_invalid
+                - student_confirmation_target_invalid
+                - student_confirmation_limit
+                - student_confirmation_unsupported
+                - student_confirmation_unavailable
+                - student_resume_delete_failed
+                - invalid_student_resume_pdf_request
+                - student_resume_not_found
+                - student_resume_not_ready
+                - student_resume_pdf_unavailable
+                - student_resume_pdf_busy
+                - invalid_job
+                - job_not_found
+                - job_id_conflict
+                - job_limit_reached
+                - job_revision_conflict
+                - invalid_job_run_request
+                - job_description_not_ready
+                - job_run_limit_reached
+                - job_run_idempotency_conflict
+                - job_run_start_pending
+                - job_run_start_conflict
+                - job_run_start_unavailable
+                - assistant_revision_conflict
+                - assistant_session_conflict
+                - assistant_session_deleted
+                - assistant_turn_idempotency_conflict
+                - assistant_turn_active
+                - assistant_turn_not_found
+                - assistant_context_stale
+                - assistant_turn_limit
+                - assistant_session_too_large
+                - assistant_cancelled
+                - assistant_turn_pending
+                - job_run_not_found
+                - job_run_missing
+                - job_run_not_pending
+                - work_quota_unavailable
+                - job_operation_failed
+                - invalid_student_interview_request
+                - invalid_student_interview_output
+                - student_interview_context_too_large
+                - student_resume_interview_failed
+                - student_task_conflict
+                - student_task_busy
+                - student_task_idempotency_conflict
+                - student_task_retry_required
                 - authentication_disabled
                 - authentication_failed
                 - work_rate_limited
@@ -951,6 +3574,23 @@ components:
                 - invalid_answer
                 - not_found
                 - run_not_found
+                - run_not_completed
+                - invalid_rewrite_request
+                - invalid_rewrite_document
+                - unsupported_rewrite_target
+                - stale_rewrite_target
+                - invalid_rewrite_output
+                - unsupported_rewrite_fact
+                - rewrite_unavailable_offline
+                - rewrite_failed
+                - rewrite_timed_out
+                - invalid_baseline
+                - version_not_found
+                - invalid_version
+                - invalid_resume
+                - version_conflict
+                - version_limit
+                - version_render_failed
                 - run_not_waiting_for_input
                 - stale_interaction
                 - idempotency_conflict
@@ -1052,7 +3692,7 @@ components:
         styles:
           type: array
           minItems: 1
-          maxItems: 5
+          maxItems: 9
           default: [ats-compact]
           items:
             $ref: '#/components/schemas/StylePresetId'
@@ -1115,6 +3755,10 @@ components:
         - modern-classic
         - modern-casual
         - developer-two-column
+        - executive-serif
+        - creative-sidebar
+        - technical-compact
+        - editorial-modern
     OutputFormat:
       type: string
       enum: [yaml, json, markdown, html, latex, pdf, docx, txt, rtf, odt]
@@ -1163,6 +3807,14 @@ components:
           type: array
           items: { type: string }
         rationale: { type: string }
+    Evidence:
+      type: object
+      required: [id, path, section, text]
+      properties:
+        id: { type: string }
+        path: { type: string }
+        section: { type: string }
+        text: { type: string }
     MatchReport:
       type: object
       required: [score, matchedRequirements, missingRequirements, selectedEvidenceIds]
@@ -1454,6 +4106,11 @@ components:
           $ref: '#/components/schemas/JobSpec'
         matchReport:
           $ref: '#/components/schemas/MatchReport'
+        sourceEvidence:
+          type: array
+          description: Optional selected evidence snapshots; older persisted runs may omit this field. Text is normalized candidate data or extracted attachment text, not a guaranteed verbatim excerpt from the original file.
+          items:
+            $ref: '#/components/schemas/Evidence'
         diff:
           $ref: '#/components/schemas/ResumeDiff'
         quality:
@@ -1479,6 +4136,64 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AgentTraceEvent'
+    ParagraphRewriteRequest:
+      type: object
+      additionalProperties: false
+      required: [documentYaml, targetPath, originalText, instruction]
+      properties:
+        documentYaml:
+          type: string
+          minLength: 1
+          maxLength: 200000
+          description: Current user draft YAML; the server validates it and uses only the requested paragraph as the edit target.
+        targetPath:
+          type: string
+          maxLength: 200
+          pattern: '^/content/(basics/summary|work/(0|[1-9][0-9]*)/summary|projects/(0|[1-9][0-9]*)/(summary|description))$'
+          description: Supported JSON Pointer to the basics summary, work summary, project summary, or project description.
+        originalText:
+          type: string
+          minLength: 1
+          maxLength: 12000
+          description: Text currently found at targetPath; must exactly match the current YAML draft.
+        instruction:
+          type: string
+          minLength: 1
+          maxLength: 2000
+    ParagraphRewriteSuggestion:
+      type: object
+      additionalProperties: false
+      required: [targetPath, originalText, suggestedText, explanation, evidenceIds, warnings]
+      properties:
+        targetPath:
+          type: string
+          maxLength: 200
+        originalText:
+          type: string
+          minLength: 1
+          maxLength: 12000
+        suggestedText:
+          type: string
+          minLength: 1
+          maxLength: 12000
+        explanation:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        evidenceIds:
+          type: array
+          maxItems: 40
+          items:
+            type: string
+            minLength: 1
+            maxLength: 200
+        warnings:
+          type: array
+          maxItems: 8
+          items:
+            type: string
+            minLength: 1
+            maxLength: 500
     AgentRunStatus:
       type: string
       enum:
@@ -1528,7 +4243,7 @@ components:
           $ref: '#/components/schemas/AgentRunFailure'
     Capabilities:
       type: object
-      required: [apiVersion, endpoints, input, output, runtime]
+      required: [apiVersion, endpoints, input, output, runtime, jobAssistant]
       properties:
         apiVersion: { type: string }
         endpoints:
@@ -1540,6 +4255,25 @@ components:
         output:
           type: object
           additionalProperties: true
+          properties:
+            studentResumeTemplates:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [id, label]
+                properties:
+                  id:
+                    type: string
+                    enum: [campus-clean, modern-professional, academic-classic, executive-serif, creative-sidebar, technical-compact, editorial-modern, rr-bronzor, rr-leafish, rr-pikachu]
+                  label: { type: string }
+        jobAssistant:
+          type: object
+          additionalProperties: false
+          required: [supportsInterviewPractice, maxAnswerLength]
+          properties:
+            supportsInterviewPractice: { type: boolean, const: true }
+            maxAnswerLength: { type: integer, const: 4000 }
         runtime:
           type: object
           required: [providerConfigured, runStore, authentication]

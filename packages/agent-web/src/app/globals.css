@@ -1,104 +1,719 @@
-@import "tailwindcss";
-@import "@appica/ui-react/styles.css";
-
-/* Tailwind must scan the library's compiled classes. */
-@source "../../node_modules/@appica/ui-react/dist";
-
 /*
- * Warm-neutral override (kept from the Marvis reference direction):
- * appica's default neutrals are cool (hue ~264); the launcher sits on a warm
- * desk, so the two muted backgrounds are warmed. Everything else — ink scale,
- * blue secondary, state colors, radius and shadow steps — stays appica stock.
- *
- * Radius usage in this app (concentric nesting):
- *   window  → rounded-xl (18px)   outermost panels (sidebar, main)
- *   card    → rounded-md (14px)   cards floating inside a panel
- *   field   → rounded-xs (10px)   inputs, nav rows, chips
+ * MIT License. Copyright (c) 2025 Bytedance Ltd. and/or affiliates.
+ * Copyright (c) 2025-2026 DeerFlow Authors.
+ * Exact upstream stylesheet: bytedance/deer-flow a68dc2a1a01d776e45cee10b600105beef44f059
+ * frontend/src/styles/globals.css. Removed only source scanning of absent
+ * Streamdown packages; retained source palette, system fonts and animations.
+ * Full terms: components/deerflow/UPSTREAM-LICENSE.txt.
  */
-:root,
-.light {
-  --background-subtle: oklch(0.984 0.003 85);
-  --background-muted: oklch(0.958 0.004 85);
-  --border: oklch(0.932 0.004 85);
-  --border-muted: oklch(0.958 0.004 85);
+@import "tailwindcss";
+@import "tw-animate-css";
+@source "../../node_modules/streamdown/dist/index.js";
 
-  /*
-   * appica's stock `--focus-ring` is oklch(0.872) — roughly 1.3:1 against the
-   * white/near-white surfaces here, far below the 3:1 WCAG 1.4.11 requires for
-   * a focus indicator. Darken it to the app's own body-ink tone so keyboard
-   * focus is unmistakable without introducing a second accent color.
-   */
-  --focus-ring: oklch(0.446 0.03 256.802);
-
-  /*
-   * Ink overlays. The app tints surfaces with a low-opacity wash of the body
-   * ink rather than adding more background tokens; these are the ONLY two
-   * steps allowed. Previously eight hand-written rgba() values were in use,
-   * which is how a "design system" quietly stops being one.
-   *
-   *   --overlay-subtle  static fills (search field, chips, code spans)
-   *   --overlay-hover   hover/active washes on interactive rows
-   *   --overlay-active  pressed state and progress tracks
-   */
-  --overlay-subtle: oklch(0.446 0.03 256.802 / 5%);
-  --overlay-hover: oklch(0.446 0.03 256.802 / 7%);
-  --overlay-active: oklch(0.446 0.03 256.802 / 12%);
-
-  /* CJK-capable sans stack on top of appica's Latin-first stack. */
-  --font-sans:
-    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
-    "Helvetica Neue", Arial, "PingFang SC", "Hiragino Sans GB",
-    "Microsoft YaHei", "Noto Sans SC", sans-serif;
+/* File-format identity colors; keep semantic tokens for the surrounding UI. */
+.file-type-icon {
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+.file-type-icon[data-file-kind="sheet"] {
+  background: light-dark(#e7f5ec, #17392c);
+  color: light-dark(#187442, #70d6a1);
+}
+.file-type-icon[data-file-kind="document"] {
+  background: light-dark(#eaf1fd, #1d304d);
+  color: light-dark(#2864c5, #8bb7ff);
+}
+.file-type-icon[data-file-kind="slides"] {
+  background: light-dark(#fff0e8, #472b23);
+  color: light-dark(#bb4b28, #ffa17f);
+}
+.file-type-icon[data-file-kind="data"] {
+  background: light-dark(#f1edfb, #32284a);
+  color: light-dark(#7751b5, #c4a5ee);
 }
 
+/* Heading */
+
+/* Spacing */
+
+/* List */
+
+/* Text */
+
+/* Code */
+
+/* Blockquote */
+
+/* Link */
+
+/* Table */
+
+/* Image */
+
+/* Horizontal Rule */
+
+/* General */
+
+/* Shadcn Colors */
+
+@custom-variant dark (&:is(.dark *));
+
+@keyframes streaming-list-marker-fade-in {
+  from {
+    color: transparent;
+  }
+}
+
+[data-streaming-list-item]::marker {
+  animation: streaming-list-marker-fade-in 200ms ease both;
+}
+
+@theme {
+  --font-sans:
+    ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji",
+    "Segoe UI Symbol", "Noto Color Emoji";
+
+  --animate-fade-in: fade-in 1.1s;
+  @keyframes fade-in {
+    0% {
+      opacity: 0;
+    }
+    100% {
+      opacity: 1;
+    }
+  }
+
+  --animate-loading-bar: loading-bar 1s ease-in-out infinite;
+  @keyframes loading-bar {
+    0% {
+      transform: translateX(-100%);
+    }
+    100% {
+      transform: translateX(400%);
+    }
+  }
+
+  --animate-fade-in-up: fade-in-up 0.15s ease-in-out forwards;
+  @keyframes fade-in-up {
+    0% {
+      opacity: 0;
+      transform: translateY(1rem) scale(1.2);
+    }
+    100% {
+      opacity: 1;
+    }
+  }
+
+  --animate-bouncing: bouncing 0.5s infinite alternate;
+  @keyframes bouncing {
+    to {
+      opacity: 0.1;
+      transform: translateY(-8px);
+    }
+  }
+
+  --animate-skeleton-entrance: skeleton-entrance 0.35s ease-out forwards;
+  @keyframes skeleton-entrance {
+    0% {
+      opacity: 0;
+      transform: scaleX(0);
+    }
+    100% {
+      opacity: 1;
+      transform: scaleX(1);
+    }
+  }
+
+  --animate-suggestion-in: suggestion-in 0.2s ease-out forwards;
+  @keyframes suggestion-in {
+    0% {
+      opacity: 0;
+      transform: translateY(-1.25rem);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  --animate-wave: wave 0.6s ease-in-out 2;
+  @keyframes wave {
+    0%,
+    100% {
+      transform: rotate(0deg);
+    }
+    25% {
+      transform: rotate(20deg);
+    }
+    50% {
+      transform: rotate(0deg);
+    }
+    75% {
+      transform: rotate(20deg);
+    }
+  }
+}
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 12px);
+  --radius-4xl: calc(var(--radius) + 16px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --animate-aurora: aurora 8s ease-in-out infinite alternate;
+  @keyframes aurora {
+    0% {
+      background-position: 0% 50%;
+      transform: rotate(-5deg) scale(0.9);
+    }
+    25% {
+      background-position: 50% 100%;
+      transform: rotate(5deg) scale(1.1);
+    }
+    50% {
+      background-position: 100% 50%;
+      transform: rotate(-3deg) scale(0.95);
+    }
+    75% {
+      background-position: 50% 0%;
+      transform: rotate(3deg) scale(1.05);
+    }
+    100% {
+      background-position: 0% 50%;
+      transform: rotate(-5deg) scale(0.9);
+    }
+  }
+  --animate-shine: shine var(--duration) infinite linear;
+  @keyframes shine {
+    0% {
+      background-position: 0% 0%;
+    }
+    50% {
+      background-position: 100% 100%;
+    }
+    to {
+      background-position: 0% 0%;
+    }
+  }
+}
+
+:root {
+  --radius: 0.625rem;
+  --background: oklch(0.9855 0.0098 87.47);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0.0098 87.47);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0.0098 87.47);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.9455 0.0098 87.47);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0.0098 87.47);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.94 0.0098 87.47);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0.0098 87.47);
+  --input: oklch(0.88 0.0098 87.47);
+  --ring: oklch(0.58 0.18 255);
+  --chart-1: oklch(0.646 0.222 41.116);
+  --chart-2: oklch(0.6 0.118 184.704);
+  --chart-3: oklch(0.398 0.07 227.392);
+  --chart-4: oklch(0.828 0.189 84.429);
+  --chart-5: oklch(0.769 0.188 70.08);
+  --sidebar: oklch(0.965 0.0098 87.47);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0.0098 87.47);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.925 0.0098 87.47);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0.0098 87.47);
+  --sidebar-ring: oklch(0.708 0 0);
+}
+
+html.dark .shiki span {
+  color: var(--shiki-dark) !important;
+}
+
+.dark {
+  --background: oklch(0.24 0.0036 106.64);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.238 0.0036 106.64);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0.0036 106.64);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(1 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.3 0.0036 106.64);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0.0036 106.64);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.32 0.0036 106.64);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.74 0.16 255);
+  --chart-1: oklch(0.488 0.243 264.376);
+  --chart-2: oklch(0.696 0.17 162.48);
+  --chart-3: oklch(0.769 0.188 70.08);
+  --chart-4: oklch(0.627 0.265 303.9);
+  --chart-5: oklch(0.645 0.246 16.439);
+  --sidebar: oklch(0.245 0.0036 106.64);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.29 0.0036 106.64);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+  font-weight: 300;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+
+  .container-md {
+    width: 100%;
+    @media (width >= 40rem) {
+      max-width: 40rem;
+    }
+    @media (width >= 48rem) {
+      max-width: 48rem;
+    }
+    @media (width >= 64rem) {
+      max-width: 64rem;
+    }
+    @media (width >= 80rem) {
+      max-width: 80rem;
+    }
+  }
+
+  .ambilight {
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 1s ease-in-out;
+  }
+
+  .ambilight:before,
+  .ambilight:after {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    left: 0;
+    top: 0;
+    background: linear-gradient(
+      45deg,
+      #fb0094,
+      #0000ff,
+      #00ff00,
+      #ffff00,
+      #ff0000,
+      #fb0094,
+      #0000ff,
+      #00ff00,
+      #ffff00,
+      #ff0000
+    );
+    background-size: 400%;
+    width: 100%;
+    height: 100%;
+    border-radius: 10px;
+    z-index: -1;
+    animation: ambilight 40s ease-in-out infinite;
+  }
+
+  .ambilight.enabled {
+    opacity: 1;
+  }
+
+  .dark .ambilight:before,
+  .dark .ambilight:after {
+    opacity: 0.85;
+  }
+
+  @keyframes ambilight {
+    0% {
+      background-position: 0 0;
+    }
+    50% {
+      background-position: 400% 0;
+    }
+    100% {
+      background-position: 0 0;
+    }
+  }
+
+  .ambilight:after {
+    filter: blur(60px);
+  }
+
+  .golden-text {
+    background: linear-gradient(135deg, #d19e1d 0%, #e9c665 50%, #e3a812 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  /* KaTeX rendering polish for chat messages.
+     Keep this narrowly scoped to KaTeX classes so normal Markdown text is not
+     affected. Display equations can be wider than the chat column; horizontal
+     scrolling is safer than wrapping/corrupting matrices, aligned equations, or
+     long PGD/DDPM expressions. */
+  .katex {
+    font-size: 1.02em;
+    line-height: 1.35;
+    text-rendering: auto;
+  }
+
+  .katex-display {
+    max-width: 100%;
+    overflow-x: auto;
+    padding: 0.35rem 0.125rem 0.45rem;
+    margin: 0.85rem 0;
+    text-align: center;
+  }
+
+  .katex-display > .katex {
+    display: inline-block;
+    max-width: 100%;
+    white-space: nowrap;
+    text-align: initial;
+  }
+
+  .katex-display::-webkit-scrollbar {
+    height: 6px;
+  }
+
+  .katex-display::-webkit-scrollbar-thumb {
+    background: color-mix(in oklch, var(--muted-foreground) 35%, transparent);
+    border-radius: 999px;
+  }
+
+  :is(button, [role="button"]):not(
+      :disabled,
+      [aria-disabled="true"],
+      [data-disabled="true"]
+    ) {
+    cursor: pointer;
+  }
+}
+
+:root {
+  --container-width-xs: calc(var(--spacing) * 72);
+  --container-width-sm: calc(var(--spacing) * 144);
+  --container-width-md: calc(var(--spacing) * 204);
+  --container-width-lg: calc(var(--spacing) * 256);
+}
+
+@layer utilities {
+  :is(
+      [data-slot="dropdown-menu-item"],
+      [data-slot="dropdown-menu-checkbox-item"],
+      [data-slot="dropdown-menu-radio-item"],
+      [data-slot="dropdown-menu-sub-trigger"],
+      [data-slot="command-item"]
+    ):not(:disabled, [aria-disabled="true"], [data-disabled="true"]) {
+    /* Override this registry rule with an important utility, e.g. cursor-default!. */
+    cursor: pointer;
+  }
+}
+
+/*
+ * Nextra's search panel and highlights use its --nextra-bg and primary color
+ * variables, which only its <Head> component defines. The app never renders
+ * it, so the panel was see-through, the active row's text was unreadable, and
+ * matches rendered white on transparent.
+ * Use the app's tokens instead.
+ */
+.nextra-search-results.nextra-scrollbar {
+  background-color: var(--popover);
+}
+
+/*
+ * Mobile search results live inside the modal sheet's scroll-lock boundary.
+ * Lift the panel above the sheet and its other controls.
+ */
+.nextra-search-results {
+  z-index: 60;
+  pointer-events: auto;
+}
+
+/* Below `sm` search only lives in the mobile sheet; match its input width. */
+@media (max-width: 639px) {
+  .nextra-search-results {
+    width: var(--input-width);
+  }
+}
+
+.nextra-search-results [role="option"][data-focus] {
+  background-color: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.nextra-search-results [role="option"] mark {
+  background-color: color-mix(in oklch, var(--foreground) 12%, transparent);
+  color: inherit;
+  font-weight: 600;
+  border-radius: 2px;
+}
+
+/* Existing Career Agent state aliases; the Agent palette above remains upstream. */
+@theme inline {
+  --color-foreground-subtle: var(--foreground-subtle);
+  --color-foreground-muted: var(--foreground-muted);
+  --color-foreground-strong: var(--foreground-strong);
+  --color-foreground-emphasis: var(--foreground-emphasis);
+  --color-foreground-intense: var(--foreground-intense);
+  --color-foreground-inverse: var(--foreground-inverse);
+  --color-background-subtle: var(--background-subtle);
+  --color-background-muted: var(--background-muted);
+  --color-background-strong: var(--background-strong);
+  --color-background-inverse: var(--background-inverse);
+  --color-border-muted: var(--border-muted);
+  --color-border-strong: var(--border-strong);
+  --color-border-emphasis: var(--border-emphasis);
+  --color-border-intense: var(--border-intense);
+  --color-border-inverse: var(--border-inverse);
+  --color-border-overlay: var(--border-overlay);
+  --color-primary-subtle: var(--primary-subtle);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-muted: var(--primary-muted);
+  --color-primary-strong: var(--primary-strong);
+  --color-secondary-subtle: var(--secondary-subtle);
+  --color-secondary-soft: var(--secondary-soft);
+  --color-secondary-muted: var(--secondary-muted);
+  --color-secondary-strong: var(--secondary-strong);
+  --color-secondary-emphasis: var(--secondary-emphasis);
+  --color-secondary-intense: var(--secondary-intense);
+  --color-error: var(--error);
+  --color-error-subtle: var(--error-subtle);
+  --color-error-soft: var(--error-soft);
+  --color-error-muted: var(--error-muted);
+  --color-error-strong: var(--error-strong);
+  --color-error-emphasis: var(--error-emphasis);
+  --color-error-intense: var(--error-intense);
+  --color-error-foreground: var(--error-foreground);
+  --color-success-subtle: var(--success-subtle);
+  --color-success-soft: var(--success-soft);
+  --color-success-muted: var(--success-muted);
+  --color-success-strong: var(--success-strong);
+  --color-success-emphasis: var(--success-emphasis);
+  --color-success-intense: var(--success-intense);
+  --color-warning-subtle: var(--warning-subtle);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-muted: var(--warning-muted);
+  --color-warning-strong: var(--warning-strong);
+  --color-warning-emphasis: var(--warning-emphasis);
+  --color-warning-intense: var(--warning-intense);
+  --color-info-subtle: var(--info-subtle);
+  --color-info-soft: var(--info-soft);
+  --color-info-muted: var(--info-muted);
+  --color-info-strong: var(--info-strong);
+  --color-info-emphasis: var(--info-emphasis);
+  --color-info-intense: var(--info-intense);
+}
+:root {
+  --font-inter: var(--font-sans);
+  --success: var(--color-emerald-600);
+  --success-foreground: var(--primary-foreground);
+  --warning: var(--color-amber-600);
+  --warning-foreground: var(--primary-foreground);
+  --info: var(--color-blue-600);
+  --info-foreground: var(--primary-foreground);
+  --font-mono: "Cascadia Code", "SFMono-Regular", ui-monospace, monospace;
+  --foreground-subtle: var(--muted-foreground);
+  --foreground-muted: var(--muted-foreground);
+  --foreground-strong: var(--foreground);
+  --foreground-emphasis: var(--foreground);
+  --foreground-intense: var(--foreground);
+  --foreground-inverse: var(--primary-foreground);
+  --background-subtle: var(--muted);
+  --background-muted: var(--muted);
+  --background-strong: var(--accent);
+  --background-inverse: var(--primary);
+  --border-muted: var(--border);
+  --border-strong: var(--input);
+  --border-emphasis: var(--ring);
+  --border-intense: var(--foreground);
+  --border-inverse: var(--primary);
+  --border-overlay: var(--border);
+  --primary-subtle: var(--muted);
+  --primary-soft: var(--accent);
+  --primary-muted: var(--muted-foreground);
+  --primary-strong: var(--primary);
+  --secondary-subtle: var(--muted);
+  --secondary-soft: var(--accent);
+  --secondary-muted: var(--muted-foreground);
+  --secondary-strong: var(--foreground);
+  --secondary-emphasis: var(--foreground);
+  --secondary-intense: var(--foreground);
+  --error: var(--destructive);
+  --error-foreground: var(--primary-foreground);
+  --focus-ring: var(--foreground);
+  --focus-ring-input: var(--ring);
+  --focus-ring-primary: var(--ring);
+  --focus-ring-secondary: var(--ring);
+  --overlay-subtle: color-mix(in oklch, var(--foreground) 5%, transparent);
+  --overlay-hover: color-mix(in oklch, var(--foreground) 8%, transparent);
+  --overlay-active: color-mix(in oklch, var(--foreground) 13%, transparent);
+  --selection-color: color-mix(in oklch, var(--primary) 16%, transparent);
+  --shadow-color: color-mix(in oklch, var(--foreground) 5%, transparent);
+  --document-paper: white;
+  --error-subtle: color-mix(in oklch, var(--error) 8%, transparent);
+  --error-soft: color-mix(in oklch, var(--error) 15%, transparent);
+  --error-muted: color-mix(in oklch, var(--error) 30%, transparent);
+  --error-strong: var(--error);
+  --error-emphasis: var(--error);
+  --error-intense: var(--error);
+  --focus-ring-error: var(--error);
+  --success-subtle: color-mix(in oklch, var(--success) 8%, transparent);
+  --success-soft: color-mix(in oklch, var(--success) 15%, transparent);
+  --success-muted: color-mix(in oklch, var(--success) 30%, transparent);
+  --success-strong: var(--success);
+  --success-emphasis: var(--success);
+  --success-intense: var(--success);
+  --focus-ring-success: var(--success);
+  --warning-subtle: color-mix(in oklch, var(--warning) 8%, transparent);
+  --warning-soft: color-mix(in oklch, var(--warning) 15%, transparent);
+  --warning-muted: color-mix(in oklch, var(--warning) 30%, transparent);
+  --warning-strong: var(--warning);
+  --warning-emphasis: var(--warning);
+  --warning-intense: var(--warning);
+  --focus-ring-warning: var(--warning);
+  --info-subtle: color-mix(in oklch, var(--info) 8%, transparent);
+  --info-soft: color-mix(in oklch, var(--info) 15%, transparent);
+  --info-muted: color-mix(in oklch, var(--info) 30%, transparent);
+  --info-strong: var(--info);
+  --info-emphasis: var(--info);
+  --info-intense: var(--info);
+  --focus-ring-info: var(--info);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) {
+    --background: oklch(0.24 0.0036 106.64);
+    --foreground: oklch(0.985 0 0);
+    --card: oklch(0.238 0.0036 106.64);
+    --card-foreground: oklch(0.985 0 0);
+    --popover: oklch(0.205 0.0036 106.64);
+    --popover-foreground: oklch(0.985 0 0);
+    --primary: oklch(1 0 0);
+    --primary-foreground: oklch(0.205 0 0);
+    --secondary: oklch(0.3 0.0036 106.64);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.269 0.0036 106.64);
+    --muted-foreground: oklch(0.708 0 0);
+    --accent: oklch(0.32 0.0036 106.64);
+    --accent-foreground: oklch(0.985 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 15%);
+    --ring: oklch(0.74 0.16 255);
+    --chart-1: oklch(0.488 0.243 264.376);
+    --chart-2: oklch(0.696 0.17 162.48);
+    --chart-3: oklch(0.769 0.188 70.08);
+    --chart-4: oklch(0.627 0.265 303.9);
+    --chart-5: oklch(0.645 0.246 16.439);
+    --sidebar: oklch(0.245 0.0036 106.64);
+    --sidebar-foreground: oklch(0.985 0 0);
+    --sidebar-primary: oklch(0.488 0.243 264.376);
+    --sidebar-primary-foreground: oklch(0.985 0 0);
+    --sidebar-accent: oklch(0.29 0.0036 106.64);
+    --sidebar-accent-foreground: oklch(0.985 0 0);
+    --sidebar-border: oklch(1 0 0 / 10%);
+    --sidebar-ring: oklch(0.556 0 0);
+    font-weight: 300;
+  }
+}
 html,
 body {
   height: 100%;
 }
-
 body {
   margin: 0;
-  background: var(--background-muted);
-  color: var(--foreground);
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
+  font-family: var(--font-sans);
 }
-
-/*
- * Focus treatment, split by element kind:
- * - Keyboard-navigable controls (buttons, links, selects, list options) keep a
- *   visible ring — in the neutral focus color, not the blue accent.
- * - Text entry fields rely on the caret for focus feedback and get no painted
- *   ring, matching the reference launcher's quiet look.
- */
-a:focus-visible,
-button:focus-visible,
-select:focus-visible,
-[role="button"]:focus-visible,
-[role="option"]:focus-visible,
-input[type="checkbox"]:focus-visible,
-input[type="radio"]:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
-textarea:focus-visible,
-input:not([type="checkbox"]):not([type="radio"]):focus-visible {
-  outline: none;
-}
-
-/* Keep long evidence IDs, YAML and error codes from breaking the layout. */
 .break-anywhere {
   overflow-wrap: anywhere;
 }
-
-/*
- * Safe utility shims for tokens consumed through arbitrary values, so call
- * sites never re-type an oklch literal.
- */
+.cn-font-heading {
+  font-family: var(--font-sans);
+}
+.eyebrow {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+.rule-label {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.rule-label::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: var(--border);
+}
 .overlay-subtle {
   background-color: var(--overlay-subtle);
 }
 .overlay:hover {
   background-color: var(--overlay-hover);
+}
+.workspace-surface {
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+.composer-mode[aria-pressed="true"] {
+  background: var(--background);
+  color: var(--foreground);
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

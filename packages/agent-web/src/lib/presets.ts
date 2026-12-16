@@ -85,7 +85,7 @@ export const SCENARIO_PRESETS: ScenarioPreset[] = [
     icon: FileText,
     title: '一页 ATS 友好简历',
     description:
-      '单栏高密度排版，压到一页，优先命中 JD 关键词，适合投递有筛选系统的公司。',
+      '单栏高密度排版，以单页为目标，突出有材料依据的岗位要求，适合投递有筛选系统的公司。',
     categories: ['recommended', 'engineering'],
     featured: true,
     preferences: {

@@ -62,6 +62,7 @@ export const LatexTypographySchema = z.object({
     .object({
       fontSize: nullifySchema(LatexFontSizeOptionSchema),
       fontFamily: nullifySchema(LatexFontFamilySchema),
+      cjkFontFamily: z.enum(['sans', 'serif']).optional(),
       lineSpacing: nullifySchema(LineSpacingOptionSchema),
       ...LinksSchema.shape,
     })

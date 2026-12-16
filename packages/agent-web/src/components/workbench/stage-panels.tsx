@@ -1,6 +1,8 @@
 /**
  * MIT License
  *
+ * Copyright (c) 2025 ShadcnStore
+ *
  * Copyright (c) 2023–Present PPResume (https://ppresume.com)
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -22,10 +24,24 @@
  * IN THE SOFTWARE.
  */
 
+// Page composition adapted from ShadcnStore app/(dashboard)/settings/user/page.tsx.
+// Pinned commit: 866423741fa4b62d5e9427603cb2174aedf00f80 (MIT).
+// Existing Career Agent controllers and visible actions remain authoritative.
+
 'use client'
 
+import { ClipboardCheck, ListChecks, Tags } from 'lucide-react'
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card'
+import { SidebarMenuSkeleton } from '@/components/ui/sidebar'
 import { StatusBadge } from '@/components/ui/status-badge'
 import type {
+  Evidence,
   JobSpec,
   MatchReport,
   QualityReport,
@@ -43,14 +59,16 @@ function Section({
   aside?: React.ReactNode
 }) {
   return (
-    <section className="bg-background shadow-md rounded-md p-5">
-      <header className="mb-4 flex items-center justify-between gap-3">
-        <h2 className="text-foreground-strong text-[15px] font-semibold">
-          {title}
-        </h2>
-        {aside}
-      </header>
-      {children}
+    <section data-ui-source="shadcnstore/settings/user">
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h2>{title}</h2>
+          </CardTitle>
+          {aside ? <CardAction>{aside}</CardAction> : null}
+        </CardHeader>
+        <CardContent>{children}</CardContent>
+      </Card>
     </section>
   )
 }
@@ -113,22 +131,39 @@ export function JobSpecPanel({ jobSpec }: { jobSpec: JobSpec }) {
 }
 
 const MATCH_STATUS_META = {
-  matched: { label: '已匹配', tone: 'done' },
-  partial: { label: '部分匹配', tone: 'warn' },
-  missing: { label: '缺失', tone: 'fail' },
+  matched: { label: '有经历证据', tone: 'done' },
+  partial: { label: '部分有证据', tone: 'warn' },
+  missing: { label: '待补充内容', tone: 'fail' },
 } as const
 
-export function MatchPanel({ match }: { match: MatchReport }) {
+function evidenceSourceLabel(evidence: Evidence): string {
+  return evidence.section === 'uploaded-document' ||
+    evidence.id.startsWith('artifact.')
+    ? '上传材料提取文本'
+    : '候选档案归一化条目'
+}
+
+export function MatchPanel({
+  match,
+  evidence,
+}: {
+  match: MatchReport
+  evidence?: Evidence[]
+}) {
+  const evidenceById = new Map((evidence ?? []).map((item) => [item.id, item]))
   const items = [...match.matchedRequirements, ...match.missingRequirements]
   return (
     <Section
-      title="需求 → 证据映射"
+      title="岗位需求与经历证据"
       aside={
         <span className="text-foreground-muted text-sm tabular-nums">
-          评分 {match.score}
+          覆盖参考值 {match.score}
         </span>
       }
     >
+      <p className="mb-4 text-xs leading-relaxed text-foreground-muted">
+        对照岗位要求和当前简历材料，帮助发现待补充内容；不代表录用概率。
+      </p>
       {items.length === 0 ? (
         <p className="text-foreground-muted text-sm">暂无匹配结果。</p>
       ) : (
@@ -146,15 +181,51 @@ export function MatchPanel({ match }: { match: MatchReport }) {
                   </StatusBadge>
                 </div>
                 {item.evidenceIds.length > 0 ? (
-                  <div className="flex flex-wrap gap-2">
-                    {item.evidenceIds.map((evidenceId) => (
-                      <code
-                        key={evidenceId}
-                        className="break-anywhere bg-[var(--overlay-subtle)] text-foreground-muted rounded-xs px-2 py-1 font-mono text-[11px]"
-                      >
-                        {evidenceId}
-                      </code>
-                    ))}
+                  <div className="flex flex-col gap-2">
+                    <p className="text-foreground-muted text-xs leading-relaxed">
+                      如已保存，下方内容展示流程使用的归一化候选条目或上传材料提取文本，不代表原文件逐字引文。
+                    </p>
+                    <ul className="flex flex-col gap-2">
+                      {item.evidenceIds.map((evidenceId) => {
+                        const source = evidenceById.get(evidenceId)
+                        return (
+                          <li key={evidenceId}>
+                            <details className="rounded-xs bg-[var(--overlay-subtle)] px-3 py-2">
+                              <summary className="text-foreground-muted cursor-pointer break-anywhere font-mono text-[11px]">
+                                展开证据 · {evidenceId}
+                              </summary>
+                              <div className="mt-2 flex flex-col gap-1 text-xs">
+                                {source ? (
+                                  <>
+                                    <span className="text-foreground-subtle">
+                                      {evidenceSourceLabel(source)}
+                                    </span>
+                                    <span className="text-foreground-muted break-anywhere font-mono">
+                                      字段位置 / ID：{source.path} · {source.id}
+                                    </span>
+                                    <p className="text-foreground whitespace-pre-wrap break-words leading-relaxed">
+                                      {source.text}
+                                    </p>
+                                  </>
+                                ) : (
+                                  <>
+                                    <span className="text-foreground-subtle">
+                                      仅保存字段位置
+                                    </span>
+                                    <p className="text-foreground-muted leading-relaxed">
+                                      未保存对应的证据内容快照，目前只能查看字段位置。
+                                    </p>
+                                    <span className="text-foreground-muted break-anywhere font-mono">
+                                      {evidenceId}
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+                            </details>
+                          </li>
+                        )
+                      })}
+                    </ul>
                   </div>
                 ) : null}
                 {item.rationale ? (
@@ -193,10 +264,16 @@ const DIFF_TONES = {
   reordered: 'text-secondary-emphasis',
 } as const
 
-export function DiffPanel({ diff }: { diff: ResumeDiff }) {
+export function DiffPanel({
+  diff,
+  title = '源简历 → 定制简历',
+}: {
+  diff: ResumeDiff
+  title?: string
+}) {
   return (
     <Section
-      title="源简历 → 定制简历"
+      title={title}
       aside={
         <span className="text-foreground-muted text-xs tabular-nums">
           {Object.entries(diff.counts)
@@ -267,25 +344,37 @@ function coverageLabel(value: number): string {
 export function QualityPanel({ quality }: { quality: QualityReport }) {
   return (
     <Section title="质量报告">
-      <dl className="grid grid-cols-3 gap-3">
+      {/* ShadcnStore users/components/stat-cards.tsx: real coverage values
+          replace demo metrics; no invented previous value or growth badge. */}
+      <div
+        data-ui-source="shadcnstore/users/stat-cards"
+        className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
+      >
         {(
           [
-            ['必须项覆盖', quality.mustHaveCoverage],
-            ['需求覆盖', quality.requirementCoverage],
-            ['关键词覆盖', quality.keywordCoverage],
+            ['必须项覆盖', quality.mustHaveCoverage, ClipboardCheck],
+            ['需求覆盖', quality.requirementCoverage, ListChecks],
+            ['关键词覆盖', quality.keywordCoverage, Tags],
           ] as const
-        ).map(([label, value]) => (
-          <div
-            key={label}
-            className="bg-[var(--overlay-subtle)] rounded-xs px-3 py-3"
-          >
-            <dt className="text-foreground-muted text-xs">{label}</dt>
-            <dd className="text-foreground-strong mt-1 text-lg font-semibold tabular-nums">
-              {coverageLabel(value)}
-            </dd>
-          </div>
+        ).map(([label, value, Icon]) => (
+          <Card key={label} className="border">
+            <CardContent className="flex flex-col gap-4">
+              <div className="flex items-center justify-between">
+                <Icon
+                  aria-hidden="true"
+                  className="size-6 text-muted-foreground"
+                />
+              </div>
+              <div className="flex flex-col gap-2">
+                <p className="text-sm font-medium text-muted-foreground">
+                  {label}
+                </p>
+                <div className="text-2xl font-bold">{coverageLabel(value)}</div>
+              </div>
+            </CardContent>
+          </Card>
         ))}
-      </dl>
+      </div>
 
       {quality.missingMustHave.length > 0 ? (
         <div className="mt-4">
@@ -344,19 +433,16 @@ export function QualityPanel({ quality }: { quality: QualityReport }) {
 
 export function StageSkeleton({ label }: { label: string }) {
   return (
-    <div className="bg-background shadow-md rounded-md p-5" aria-hidden="true">
-      <p className="text-foreground-strong mb-4 text-[15px] font-semibold">
-        {label}
-      </p>
-      <div className="flex flex-col gap-2">
-        {[0.9, 0.7, 0.8, 0.5].map((width) => (
-          <div
-            key={width}
-            className="bg-[var(--overlay-subtle)] animate-pulse rounded-full"
-            style={{ height: 12, width: `${Math.round(width * 100)}%` }}
-          />
-        ))}
-      </div>
-    </div>
+    <Card data-ui-source="shadcnstore/sidebar-menu-skeleton" aria-hidden="true">
+      <CardHeader>
+        <CardTitle>{label}</CardTitle>
+      </CardHeader>
+      <CardContent className="grid gap-1">
+        <SidebarMenuSkeleton />
+        <SidebarMenuSkeleton />
+        <SidebarMenuSkeleton />
+        <SidebarMenuSkeleton />
+      </CardContent>
+    </Card>
   )
 }

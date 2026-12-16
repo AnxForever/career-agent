@@ -1,0 +1,101 @@
+[
+  {
+    "family": "Noto Sans SC",
+    "weight": 400,
+    "url": "https://fonts.gstatic.com/s/notosanssc/v40/k3kCo84MPvpLmixcA63oeAL7Iqp5IZJF9bmaG9_FnYxNbPzS5HE.ttf",
+    "file": "NotoSansSC-400.ttf",
+    "bytes": 10559284,
+    "sha256": "d45f67f0a7c0ca3f256950777ce6a61cc7ce5f9696d02900cbbaac25f8aa7d16",
+    "license": "OFL-1.1",
+    "licenseFile": "OFL-NotoSansSC.txt",
+    "licenseURL": "https://raw.githubusercontent.com/google/fonts/main/ofl/notosanssc/OFL.txt"
+  },
+  {
+    "family": "Noto Sans SC",
+    "weight": 700,
+    "url": "https://fonts.gstatic.com/s/notosanssc/v40/k3kCo84MPvpLmixcA63oeAL7Iqp5IZJF9bmaGzjCnYxNbPzS5HE.ttf",
+    "file": "NotoSansSC-700.ttf",
+    "bytes": 10549020,
+    "sha256": "9a38ae0ab28cd5a256f9ea8e00dedc688aac17f7915fcb000572990afa956b96",
+    "license": "OFL-1.1",
+    "licenseFile": "OFL-NotoSansSC.txt",
+    "licenseURL": "https://raw.githubusercontent.com/google/fonts/main/ofl/notosanssc/OFL.txt"
+  },
+  {
+    "family": "Noto Sans",
+    "weight": 400,
+    "url": "https://fonts.gstatic.com/s/notosans/v42/o-0mIpQlx3QUlC5A4PNB6Ryti20_6n1iPHjcz6L1SoM-jCpoiyD9A99d41P6zHtY.ttf",
+    "file": "NotoSans-400.ttf",
+    "bytes": 629024,
+    "sha256": "fe8c022f48d8dd29f17b744d16f9346f4357e16f7d4f7be58b000ae7c291b614",
+    "license": "OFL-1.1",
+    "licenseFile": "OFL-NotoSans.txt",
+    "licenseURL": "https://raw.githubusercontent.com/google/fonts/main/ofl/notosans/OFL.txt"
+  },
+  {
+    "family": "Noto Sans",
+    "weight": 700,
+    "url": "https://fonts.gstatic.com/s/notosans/v42/o-0mIpQlx3QUlC5A4PNB6Ryti20_6n1iPHjcz6L1SoM-jCpoiyAaBN9d41P6zHtY.ttf",
+    "file": "NotoSans-700.ttf",
+    "bytes": 630968,
+    "sha256": "13a813c49624ae3ba3c5c6e72c5ebffc4b9e1e6ea32f421c04069b037c6ad431",
+    "license": "OFL-1.1",
+    "licenseFile": "OFL-NotoSans.txt",
+    "licenseURL": "https://raw.githubusercontent.com/google/fonts/main/ofl/notosans/OFL.txt"
+  },
+  {
+    "family": "Noto Serif SC",
+    "weight": 700,
+    "url": "https://fonts.gstatic.com/s/notoserifsc/v35/H4cyBXePl9DZ0Xe7gG9cyOj7uK2-n-D2rd4FY7RlrCWv847hdDWC.ttf",
+    "file": "NotoSerifSC-700.ttf",
+    "bytes": 14806580,
+    "sha256": "9c6a2ba736e4b499c84f65ce366bd3625c0401885fd3e585ace50fb738b96ff6",
+    "license": "OFL-1.1",
+    "licenseFile": "OFL-NotoSerifSC.txt",
+    "licenseURL": "https://raw.githubusercontent.com/google/fonts/main/ofl/notoserifsc/OFL.txt"
+  },
+  {
+    "family": "Noto Serif",
+    "weight": 400,
+    "url": "https://fonts.gstatic.com/s/notoserif/v33/ga6iaw1J5X9T9RW6j9bNVls-hfgvz8JcMofYTa32J4wsL2JAlAhZqFCjwM0Lhq_Szw.ttf",
+    "file": "NotoSerif-400.ttf",
+    "bytes": 504932,
+    "sha256": "a7e8ea1ab7e7d368b001c892d6148325fffc849a46e030e55e1bdc597bbe939d",
+    "license": "OFL-1.1",
+    "licenseFile": "OFL-NotoSerif.txt",
+    "licenseURL": "https://raw.githubusercontent.com/google/fonts/main/ofl/notoserif/OFL.txt"
+  },
+  {
+    "family": "Noto Serif",
+    "weight": 700,
+    "url": "https://fonts.gstatic.com/s/notoserif/v33/ga6iaw1J5X9T9RW6j9bNVls-hfgvz8JcMofYTa32J4wsL2JAlAhZT1ejwM0Lhq_Szw.ttf",
+    "file": "NotoSerif-700.ttf",
+    "bytes": 506864,
+    "sha256": "1b941681106aae26ead3a24c6f15b51f994b1b26adce8742a37ce96648f0fe0a",
+    "license": "OFL-1.1",
+    "licenseFile": "OFL-NotoSerif.txt",
+    "licenseURL": "https://raw.githubusercontent.com/google/fonts/main/ofl/notoserif/OFL.txt"
+  },
+  {
+    "family": "Noto Sans SC",
+    "weight": 600,
+    "url": "https://fonts.gstatic.com/s/notosanssc/v40/k3kCo84MPvpLmixcA63oeAL7Iqp5IZJF9bmaGwHCnYxNbPzS5HE.ttf",
+    "file": "NotoSansSC-600.ttf",
+    "bytes": 10548948,
+    "sha256": "b5eb7510dff58e0626c72c0861d83a3ed2be1d03047cf90a623682b8667bc5ff",
+    "license": "OFL-1.1",
+    "licenseFile": "OFL-NotoSansSC.txt",
+    "licenseURL": "https://raw.githubusercontent.com/google/fonts/main/ofl/notosanssc/OFL.txt"
+  },
+  {
+    "family": "Noto Serif SC",
+    "weight": 600,
+    "url": "https://fonts.gstatic.com/s/notoserifsc/v35/H4cyBXePl9DZ0Xe7gG9cyOj7uK2-n-D2rd4FY7RcrCWv847hdDWC.ttf",
+    "file": "NotoSerifSC-600.ttf",
+    "bytes": 14807044,
+    "sha256": "5d19e0f438d4a30371f584d34a87c9232dba0a85237db63fe5337fe743487def",
+    "license": "OFL-1.1",
+    "licenseFile": "OFL-NotoSerifSC.txt",
+    "licenseURL": "https://raw.githubusercontent.com/google/fonts/main/ofl/notoserifsc/OFL.txt"
+  }
+]

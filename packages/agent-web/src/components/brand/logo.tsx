@@ -1,6 +1,8 @@
 /**
  * MIT License
  *
+ * Copyright (c) 2025 Bytedance Ltd. and/or its affiliates
+ * Copyright (c) 2025-2026 DeerFlow Authors
  * Copyright (c) 2023–Present PPResume (https://ppresume.com)
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -22,14 +24,11 @@
  * IN THE SOFTWARE.
  */
 
+import { FileCheck2 } from 'lucide-react'
 import { cx } from '@/lib/cx'
 
 /**
- * Brand mark: an ascending path with a node, set in a soft rounded tile.
- *
- * The glyph reads as a career-growth trajectory; the squircle tile in a light
- * accent wash keeps it from looking like a heavy solid avatar. Monochrome via
- * currentColor so it adapts to context.
+ * A reviewed document, using the same Lucide vocabulary as the workspace.
  */
 export function LogoMark({
   size = 40,
@@ -41,42 +40,25 @@ export function LogoMark({
   return (
     <span
       className={cx(
-        'bg-secondary-subtle text-secondary-emphasis inline-flex items-center justify-center rounded-[28%]',
+        'bg-primary text-primary-foreground inline-flex shrink-0 items-center justify-center rounded-lg',
         className
       )}
       style={{ width: size, height: size }}
       aria-hidden="true"
     >
-      <svg
-        width={size * 0.58}
-        height={size * 0.58}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        role="img"
-        aria-label="Career Agent"
-      >
-        <title>Career Agent</title>
-        <path d="M3.5 16.5 10 10l4 3.2L20.5 6" />
-        <circle cx="20.5" cy="6" r="1.7" fill="currentColor" stroke="none" />
-      </svg>
+      <FileCheck2 size={size * 0.58} strokeWidth={1.8} />
     </span>
   )
 }
 
 /**
- * Full lockup: mark plus wordmark, for the sidebar header.
+ * DeerFlow's source sidebar uses a small serif wordmark rather than a mark box.
+ * Source: workspace/workspace-header.tsx at a68dc2a1a01d776e45cee10b600105beef44f059.
  */
 export function Logo({ className }: { className?: string }) {
   return (
-    <span className={cx('inline-flex items-center gap-2', className)}>
-      <LogoMark size={30} />
-      <span className="text-foreground-strong text-[17px] font-semibold tracking-tight">
-        Career Agent
-      </span>
+    <span className={cx('text-primary font-serif', className)}>
+      Career Agent
     </span>
   )
 }

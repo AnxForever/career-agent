@@ -80,7 +80,7 @@ class DeedyRenderer extends LatexRenderer {
     )
 
     this.separator = ' $|$ '
-    this.columnRatio = '0.33'
+    this.columnRatio = this.professionalPresentation ? '0.31' : '0.33'
   }
 
   /**
@@ -161,7 +161,7 @@ class DeedyRenderer extends LatexRenderer {
    */
   private renderColorConfig(): string {
     return `% Deedy accent color
-\\definecolor{deedyprimary}{HTML}{2B6CB0}`
+\\definecolor{deedyprimary}{HTML}{${this.themeColorHex ?? '2B6CB0'}}`
   }
 
   /**
@@ -172,6 +172,13 @@ class DeedyRenderer extends LatexRenderer {
    * behaves well inside the narrow left column managed by paracol.
    */
   private renderSectionFormatting(): string {
+    if (this.professionalPresentation) {
+      return `${this.renderProfessionalListConfig()}
+\\setlength{\\parindent}{0pt}
+\\setlength{\\columnsep}{20pt}
+\\titleformat{\\section}{\\color{deedyprimary}\\bfseries\\raggedright\\normalsize}{}{0em}{}[{\\color{deedyprimary!40}\\titlerule[0.4pt]}]
+\\titlespacing*{\\section}{0pt}{12pt}{6pt}`
+    }
     return `% global itemize spacing
 \\setlist[itemize]{nosep, leftmargin=*}
 \\setlength{\\parindent}{0pt}
@@ -187,6 +194,16 @@ class DeedyRenderer extends LatexRenderer {
    * Render the custom resume commands used by the Deedy template.
    */
   private renderCustomCommands(): string {
+    if (this.professionalPresentation) {
+      return `% Professional entries preserve text and natural paragraph breaks
+\\newcommand{\\resumeEntry}[4]{%
+\\noindent\\textbf{#1}\\hfill{\\small #2}\\\\
+{\\small #3}\\hfill{#4}\\par\\vspace{2pt}}
+\\newcommand{\\resumeStack}[3]{%
+\\noindent\\textbf{#1}\\\\
+#2\\\\
+#3\\par\\vspace{4pt}}`
+    }
     return `% Custom commands
 % Wide-column entry: bold title with right-aligned date, then italic
 % subtitle on the next line.
@@ -424,7 +441,7 @@ ${education
           `\\resumeStack
 {${showIfNotEmpty(url, `\\href{${url}}{${institution}}`) || institution}}
 {${degreeAreaAndScore}}
-{${showIfNotEmpty(startDate, dateRange)}}`,
+{${showIfNotEmpty(startDate, this.presentationDate(dateRange))}}`,
           showIf(
             !isEmptyValue(summary) || !isEmptyValue(courses),
             joinNonEmptyString(
@@ -442,7 +459,7 @@ ${education
         '\n'
       )
   )
-  .join('\n\n')}`
+  .join(this.entrySeparator)}`
   }
 
   /**
@@ -465,6 +482,12 @@ ${education
       return ''
     }
 
+    const inlineSkills = this.renderNameOnlySkills()
+    if (inlineSkills !== undefined) {
+      return `\\section{${sectionNames.skills}}
+${inlineSkills}\\par`
+    }
+
     const {
       punctuations: { colon },
     } = getTemplateTranslations(locale?.language)
@@ -476,9 +499,9 @@ ${skills
       `\\textbf{${name}}${showIfNotEmpty(
         level,
         `${colon}${level}`
-      )}${showIfNotEmpty(keywords, `\\\\${keywords}`)}`
+      )}${showIfNotEmpty(keywords, `\\\\${this.breakableKeywords(keywords)}`)}`
   )
-  .join('\n\n')}`
+  .join(this.entrySeparator)}`
   }
 
   /**
@@ -518,7 +541,7 @@ ${languages
         `\\\\\\textbf{${terms.keywords}}${colon}${keywords}`
       )}`
   )
-  .join('\n\n')}`
+  .join(this.entrySeparator)}`
   }
 
   /**
@@ -545,9 +568,9 @@ ${certificates
       `\\resumeStack
 {${showIfNotEmpty(url, `\\href{${url}}{${name}}`) || name}}
 {${issuer}}
-{${date}}`
+{${this.presentationDate(date)}}`
   )
-  .join('\n\n')}`
+  .join(this.entrySeparator)}`
   }
 
   /**
@@ -575,7 +598,7 @@ ${interests
     ({ name, computed: { keywords } }) =>
       `\\textbf{${name}}${showIfNotEmpty(keywords, `${colon}${keywords}`)}`
   )
-  .join('\n\n')}`
+  .join(this.entrySeparator)}`
   }
 
   /**
@@ -613,7 +636,7 @@ ${work
       joinNonEmptyString(
         [
           `\\resumeEntry
-{${position}}{${showIfNotEmpty(startDate, dateRange)}}
+{${position}}{${showIfNotEmpty(startDate, this.presentationDate(dateRange))}}
 {${name}}{${showIfNotEmpty(url, `\\href{${url}}{${url}}`)}}`,
           showIf(
             !isEmptyValue(summary) || !isEmptyValue(keywords),
@@ -622,7 +645,7 @@ ${work
                 showIfNotEmpty(summary, `${summary}`),
                 showIfNotEmpty(
                   keywords,
-                  `\\textbf{${terms.keywords}}${colon}${keywords}`
+                  this.renderKeywordLine(terms.keywords, colon, keywords)
                 ),
               ],
               '\n'
@@ -632,7 +655,7 @@ ${work
         '\n'
       )
   )
-  .join('\n\n')}`
+  .join(this.entrySeparator)}`
   }
 
   /**
@@ -667,8 +690,8 @@ ${projects
       joinNonEmptyString(
         [
           `\\resumeEntry
-{${name}}{${showIfNotEmpty(startDate, dateRange)}}
-{${description}}{${showIfNotEmpty(url, `\\href{${url}}{${url}}`)}}`,
+{${name}}{${showIfNotEmpty(startDate, this.presentationDate(dateRange))}}
+{${description}}{${showIfNotEmpty(url, this.professionalPresentation ? this.professionalProjectLink(url) : `\\href{${url}}{${url}}`)}}`,
           showIf(
             !isEmptyValue(summary) || !isEmptyValue(keywords),
             joinNonEmptyString(
@@ -676,7 +699,7 @@ ${projects
                 showIfNotEmpty(summary, `${summary}`),
                 showIfNotEmpty(
                   keywords,
-                  `\\textbf{${terms.keywords}}${colon}${keywords}`
+                  this.renderKeywordLine(terms.keywords, colon, keywords)
                 ),
               ],
               '\n'
@@ -686,7 +709,7 @@ ${projects
         '\n'
       )
   )
-  .join('\n\n')}`
+  .join(this.entrySeparator)}`
   }
 
   /**
@@ -712,14 +735,14 @@ ${awards
     joinNonEmptyString(
       [
         `\\resumeEntry
-{${title}}{${date}}
+{${title}}{${this.presentationDate(date)}}
 {${awarder}}{}`,
         showIfNotEmpty(summary, `${summary}`),
       ],
       '\n'
     )
   )
-  .join('\n\n')}`
+  .join(this.entrySeparator)}`
   }
 
   /**
@@ -752,7 +775,7 @@ ${publications
       '\n'
     )
   )
-  .join('\n\n')}`
+  .join(this.entrySeparator)}`
   }
 
   /**
@@ -781,14 +804,14 @@ ${volunteer
       joinNonEmptyString(
         [
           `\\resumeEntry
-{${position}}{${showIfNotEmpty(startDate, dateRange)}}
+{${position}}{${showIfNotEmpty(startDate, this.presentationDate(dateRange))}}
 {${organization}}{${showIfNotEmpty(url, `\\href{${url}}{${url}}`)}}`,
           showIfNotEmpty(summary, `${summary}`),
         ],
         '\n'
       )
   )
-  .join('\n\n')}`
+  .join(this.entrySeparator)}`
   }
 
   /**
@@ -821,7 +844,7 @@ ${references
       '\n'
     )
   )
-  .join('\n\n')}`
+  .join(this.entrySeparator)}`
   }
 
   /**
@@ -869,6 +892,9 @@ ${references
    * @returns The LaTeX code for the header
    */
   private renderHeader(): string {
+    if (this.professionalPresentation) {
+      return this.renderProfessionalHeader(this.renderProfiles())
+    }
     return joinNonEmptyString([this.renderBasics(), this.renderProfiles()])
   }
 
@@ -897,7 +923,7 @@ ${references
 
 ${this.renderHeader()}
 
-\\bigskip
+${this.professionalPresentation ? '' : '\\bigskip'}
 
 \\columnratio{${this.columnRatio}}
 \\begin{paracol}{2}

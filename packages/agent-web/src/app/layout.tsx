@@ -24,23 +24,29 @@
 
 import type { Metadata } from 'next'
 import type { ReactNode } from 'react'
+import { ThemeProvider } from '@/components/deerflow/theme-provider'
 
 import './globals.css'
 
 export const metadata: Metadata = {
   title: 'Career Agent',
-  description: 'Job-targeted resume tailoring workbench',
+  description: '面向应届生与实习求职的简历制作、经历访谈与 PDF 工作区',
 }
 
 export default function RootLayout({ children }: { children: ReactNode }) {
-  // The design is light-only for now, and appica's light tokens are the `:root`
-  // default — no theme class is ever applied, so `ThemeProvider`/`ThemeScript`
-  // would only add a Next.js warning about a client-rendered script that never
-  // executes. Re-introduce them (plus a theme toggle) when dark mode is
-  // designed.
+  // Shared semantic tokens follow the system appearance without changing PDF colors.
   return (
-    <html lang="zh-CN">
-      <body>{children}</body>
+    <html lang="zh-CN" suppressHydrationWarning>
+      <body>
+        <ThemeProvider
+          attribute="class"
+          defaultTheme="system"
+          enableSystem
+          disableTransitionOnChange
+        >
+          {children}
+        </ThemeProvider>
+      </body>
     </html>
   )
 }
